@@ -159,7 +159,7 @@ ok - CLI event stream matches t/cli.expected
 ok - 400kB of /dev/urandom through vtparse (8-bit)
 ok - 400kB of /dev/urandom through vtparse -u
 
-118 passed, 0 failed
+130 passed, 0 failed
 ```
 
 Also `make test-asan` (the same 118 assertions under
