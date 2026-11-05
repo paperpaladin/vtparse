@@ -154,20 +154,21 @@ ok - a one code point cluster has length 1, all 1114112 of them (0 did not)
 
 --- CLI event stream
 ok - CLI event stream matches t/cli.expected
+ok - vtparse exited 0 on the golden input
 
 --- random input smoke test
 ok - 400kB of /dev/urandom through vtparse (8-bit)
 ok - 400kB of /dev/urandom through vtparse -u
 
-130 passed, 0 failed
+131 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 118 assertions under
+Also `make test-asan` (the same 131 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-15 of those 118 need `GraphemeBreakTest.txt`, which is not in this repository:
+15 of those 131 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the total drops to 104, one of which is the skip notice
+a SKIP banner and the total drops to 117, one of which is the skip notice
 itself.  It is a banner and not a silent subtraction on purpose: a conformance
 score whose denominator can shrink without saying so is not a score.  The two
 exhaustive single-code-point checks need no corpus and still run.

@@ -222,3 +222,13 @@ sanitizer can check and a reviewer cannot.
 - [ ] DEC charset mapping (SCS plus the line-drawing set) behind a flag
       - why: `ESC ( 0` is reported and then ignored, so box-drawing output from
         anything older than Unicode renders as ASCII letters.
+
+### Milestone 2: the harness checked against itself
+
+- [x] read the exit status of the CLI golden test
+      - why: `run()` captures the status of every test binary and says why in a
+        comment, but the one invocation outside it, the CLI diff, threw it
+        away and redirected stderr into the file the diff reads.  A vtparse
+        that printed the whole golden stream and then exited non-zero scored
+        as agreement.  Measured by planting `return 1` in `main()`: the diff
+        still agreed and the new check is the only thing that fired.

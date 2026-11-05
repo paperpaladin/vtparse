@@ -80,12 +80,23 @@ run "oracle 5: UAX #29 vs GraphemeBreakTest.txt" ./t/grapheme_test
 
 # --- CLI golden output ------------------------------------------------------
 printf '\n--- CLI event stream\n'
+# The status of this one invocation was thrown away, and its stderr is
+# redirected into the very file the diff reads, so a vtparse that printed the
+# whole golden stream and then died on the way out counted as agreement.  That
+# is the hole run() above closed for the test binaries, and this call sits
+# outside run().
 printf '\033[1;31mhi\033]0;win\033\\\343\201\202\033P+q544e\033\\\n' \
 	| ./vtparse -u > ./t/cli.got 2>&1
+cli_rc=$?
 if diff -u ./t/cli.expected ./t/cli.got; then
 	say "ok - CLI event stream matches t/cli.expected"
 else
 	say "not ok - CLI event stream matches t/cli.expected"
+fi
+if [ "$cli_rc" -eq 0 ]; then
+	say "ok - vtparse exited 0 on the golden input"
+else
+	say "not ok - vtparse exited $cli_rc on the golden input"
 fi
 
 # --- it must survive hostile input -----------------------------------------
