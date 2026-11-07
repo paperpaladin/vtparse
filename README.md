@@ -32,6 +32,9 @@ ok - published table is total: 3584/3584 cells defined
 ok - vtparse_lookup matches the published table: 3584/3584 pairs
 ok - live parser state transitions match: 3584/3584 pairs
 ok - live parser callbacks match: 3584/3584 pairs
+ok - live parser effect on the sequence state matches the specified actions: 3584/3584 pairs
+# ... 10 cell-action counts, then the 4 the state boxes owe ...
+ok - OSC_END is owed by 35 cells as a state entry or exit action (counted 35)
 
 --- oracle 4: real escape sequence corpus
 ok - SGR bold red
@@ -160,15 +163,15 @@ ok - vtparse exited 0 on the golden input
 ok - 400kB of /dev/urandom through vtparse (8-bit)
 ok - 400kB of /dev/urandom through vtparse -u
 
-131 passed, 0 failed
+135 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 131 assertions under
+Also `make test-asan` (the same 135 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-15 of those 131 need `GraphemeBreakTest.txt`, which is not in this repository:
+15 of those 135 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the total drops to 117, one of which is the skip notice
+a SKIP banner and the total drops to 121, one of which is the skip notice
 itself.  It is a banner and not a silent subtraction on purpose: a conformance
 score whose denominator can shrink without saying so is not a score.  The two
 exhaustive single-code-point checks need no corpus and still run.
@@ -264,8 +267,10 @@ the if/switch chain `vtparse.c` uses, and asserts:
 - `vtparse_lookup()` matches it on 3584/3584 (state, byte) pairs, down to the
   action and to whether the cell is a transition or a stay;
 - the live parser, driven into each of the 14 states with a real byte prefix
-  and then fed the byte, lands in the predicted state on 3584/3584 pairs and
-  fires the predicted callback on 3584/3584.
+  and then fed the byte, lands in the predicted state on 3584/3584 pairs, and
+  emits exactly the callbacks the cell owes and in the spec's order, which is
+  the exit action of the state it leaves, then the cell's own action, then the
+  entry action of the state it enters: 3584/3584.
 
 The brief for this project asked for 4096 pairs, assuming 16 states.  That published table has 14: the DCS and string states are often described loosely
 as "DCS_*" and "SOS/PM/APC", which can be miscounted as more.  3584 is the real
@@ -383,6 +388,36 @@ NEW run():  ok=1  not-ok=1
 ```
 
 `tzf/t/run.sh` in the same directory already did it this way.
+
+### The callback check used to compare two absences
+
+Driving the parser with every cell was the fix for a table test that only
+compared two tables.  The check it arrived with was still loose in one
+direction.  A cell whose action column is internal (`collect`, `param`, the
+blank cell) emits nothing itself, so the check asked only that nothing
+*other* than a state entry or exit action had reached the callback, and when
+the parser emitted nothing at all that question compares one absence with
+another.
+
+Two mutations, each built and run:
+
+```
+emit() deleted from unhook and osc_end     old: 3584/3584   new: 3514/3584
+osc_end emitted on every byte of every state  old: 3584/3584   new:    0/3584
+```
+
+The first is the one that matters, because 70 cells owe an `unhook` or an
+`osc_end` and nothing in the table oracle asked for it.  `t/corpus_test.c`
+did catch it, on five of its 52 cases, which is how a defect in the
+strongest oracle can sit behind a weaker one.
+
+The check now builds the callback sequence the cell owes from `exit_act[]`,
+the cell's action and `entry_act[]`, and compares it with what arrived,
+element by element and in order.  Four counts beside it say how many cells
+owe each box action (hook 378, unhook 35, osc_start 16, osc_end 35), counted
+from the published diagram rather than from the arrays in the test, so a
+transcription that moved a cell between two states prints a disagreement
+instead of agreeing with itself.
 
 ## What does not work
 

@@ -12,10 +12,10 @@
  *   2. vtparse_lookup() agrees with it on all 14*256 (state, byte) pairs,
  *      action, target state and transition-vs-stay alike;
  *   3. the LIVE parser, driven into each state by a real byte prefix and then
- *      fed the byte, lands in the state the table predicts and emits the
- *      callback the table predicts.  (2) checks the table; (3) checks that the
- *      engine actually obeys the table, which is the part a table-only test
- *      would miss.
+ *      fed the byte, lands in the state the table predicts and emits exactly
+ *      the callbacks the cell owes, in the spec's order.  (2) checks the
+ *      table; (3) checks that the engine actually obeys the table, which is
+ *      the part a table-only test would miss.
  *   4. the live parser's EFFECT on the sequence state is exactly what the
  *      cell's action, plus the entry and exit actions of the states it leaves
  *      and enters, are specified to do.  (3) is blind to 1076 of the 3584
@@ -263,19 +263,6 @@ static int is_visible(vtparse_action a)
 	return a >= VTPARSE_ACTION_PRINT;
 }
 
-/* Entry and exit actions belong to the state box rather than to a cell, so
- * they can arrive on a transition whose own action column is internal, and
- * a callback carrying one is not evidence of a wrong table. Taken from
- * vtparse.c's state_entry and state_exit rather than from the prose: exit
- * gives UNHOOK and OSC_END, entry gives CLEAR, HOOK and OSC_START. CLEAR is
- * not in this list because it is internal bookkeeping and never reaches the
- * callback, so it cannot appear in what was seen. */
-static int is_entry_exit(vtparse_action a)
-{
-	return a == VTPARSE_ACTION_HOOK || a == VTPARSE_ACTION_UNHOOK
-	    || a == VTPARSE_ACTION_OSC_START || a == VTPARSE_ACTION_OSC_END;
-}
-
 /* ---- the state boxes, and what each action does ------------------------- */
 
 /* The published table puts entry and exit actions on the state box rather
@@ -440,15 +427,39 @@ static const struct { vtparse_action a; int cells; } census[] = {
 };
 #define NCENSUS ((int)(sizeof census / sizeof census[0]))
 
+/* The same discipline for the actions that come from the state box rather
+ * than from a cell, which the check these counts guard could not see at all
+ * before it compared sequences.  Counted from the published diagram:
+ *
+ *   hook       entering DCS_PASSTHROUGH, which is 40-7E out of each of
+ *              DCS_ENTRY, DCS_PARAM and DCS_INTERMEDIATE, plus the C0-FE
+ *              that fold onto it: 3 x 126 = 378
+ *   unhook     every transition out of DCS_PASSTHROUGH, which is the
+ *              anywhere column and nothing else: 18, 1A, 1B and all 32 of
+ *              80-9F = 35
+ *   osc_start  entering OSC_STRING: 9D from each of the 14 states, plus 5D
+ *              and its folded DD out of ESCAPE = 16
+ *   osc_end    every transition out of OSC_STRING, the anywhere column
+ *              again = 35.  9D leaves and re-enters, so that cell owes both
+ */
+static const struct { vtparse_action a; int cells; } boxcensus[] = {
+	{A(HOOK),	378},
+	{A(UNHOOK),	 35},
+	{A(OSC_START),	 16},
+	{A(OSC_END),	 35},
+};
+#define NBOXCENSUS ((int)(sizeof boxcensus / sizeof boxcensus[0]))
+
 int main(void)
 {
 	int st, b, i;
 	int pairs = 0, total_ok = 0, table_ok = 0, live_state_ok = 0,
 	    live_action_ok = 0, effect_ok = 0;
 	int hist[VTPARSE_NACTIONS], census_sum = 0;
+	int boxhist[VTPARSE_NACTIONS];
 
 	for (i = 0; i < VTPARSE_NACTIONS; i++)
-		hist[i] = 0;
+		hist[i] = boxhist[i] = 0;
 
 	for (st = 0; st < VTPARSE_NSTATES; st++) {
 		/* Make sure the prefix really reaches the state it claims to;
@@ -529,29 +540,56 @@ int main(void)
 				       " got %s\n", vtparse_state_name(st), b,
 				       vtparse_state_name(expect),
 				       vtparse_state_name(p.state));
-			if (is_visible(sa)) {
-				int i, found = 0;
-				for (i = 0; i < nseen; i++)
-					if (seen[i] == sa)
-						found = 1;
-				if (found)
+			/* The callbacks this cell owes, in the spec's
+			 * order: the exit action of the state being left,
+			 * the cell's own action, the entry action of the
+			 * state being entered.  The box actions come from
+			 * exit_act and entry_act above, transcribed from the
+			 * published diagram; is_visible() is the set
+			 * vtparse.h documents the callback as receiving.
+			 *
+			 * This was two looser checks until the sequence was
+			 * compared: "the cell's action appears somewhere in
+			 * what was seen", and, for a cell whose action is
+			 * internal, "nothing but an entry or exit action
+			 * appeared".  The second compares two absences
+			 * whenever the parser emitted nothing, so deleting
+			 * the emit from UNHOOK and OSC_END scored
+			 * 3584/3584, and so did firing OSC_END on every
+			 * byte of every state.  Both were measured. */
+			{
+				vtparse_action want_cb[3];
+				int k, nwant = 0;
+
+				if (sn != STAY && is_visible(exit_act[st])) {
+					want_cb[nwant++] = exit_act[st];
+					boxhist[exit_act[st]]++;
+				}
+				if (is_visible(sa))
+					want_cb[nwant++] = sa;
+				if (sn != STAY && is_visible(entry_act[sn])) {
+					want_cb[nwant++] = entry_act[sn];
+					boxhist[entry_act[sn]]++;
+				}
+				if (nseen == nwant &&
+				    !memcmp(seen, want_cb,
+					    (size_t)nwant * sizeof seen[0]))
 					live_action_ok++;
-				else
-					printf("# live action %s + %02X:"
-					       " no %s emitted\n",
-					       vtparse_state_name(st), b,
-					       vtparse_action_name(sa));
-			} else {
-				int i, clean = 1;
-				for (i = 0; i < nseen; i++)
-					if (!is_entry_exit(seen[i]))
-						clean = 0;
-				if (clean)
-					live_action_ok++;
-				else
-					printf("# live action %s + %02X:"
-					       " unexpected callback\n",
-					       vtparse_state_name(st), b);
+				else {
+					printf("# live callbacks %s + %02X:"
+					       " want", vtparse_state_name(st),
+					       b);
+					for (k = 0; k < nwant; k++)
+						printf(" %s",
+						       vtparse_action_name(
+							       want_cb[k]));
+					printf("%s, got", nwant ? "" : " nothing");
+					for (k = 0; k < nseen; k++)
+						printf(" %s",
+						       vtparse_action_name(
+							       seen[k]));
+					printf("%s\n", nseen ? "" : " nothing");
+				}
 			}
 		}
 	}
@@ -592,6 +630,12 @@ int main(void)
 	}
 	OK(census_sum == pairs, "the census accounts for every cell: %d of %d"
 	   " (a name listed twice would not)", census_sum, pairs);
+
+	for (i = 0; i < NBOXCENSUS; i++)
+		OK(boxhist[boxcensus[i].a] == boxcensus[i].cells,
+		   "%s is owed by %d cells as a state entry or exit action"
+		   " (counted %d)", vtparse_action_name(boxcensus[i].a),
+		   boxcensus[i].cells, boxhist[boxcensus[i].a]);
 
 	return tap_fail;
 }

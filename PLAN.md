@@ -232,3 +232,14 @@ sanitizer can check and a reviewer cannot.
         that printed the whole golden stream and then exited non-zero scored
         as agreement.  Measured by planting `return 1` in `main()`: the diff
         still agreed and the new check is the only thing that fired.
+- [x] compare the callback sequence a cell owes, not just whether its own
+      action turned up somewhere
+      - why: a cell whose action column is internal emits nothing, so the
+        check asked only that nothing besides a state entry or exit action
+        arrived, and with an empty callback list that compares two absences.
+        Deleting `emit` from unhook and osc_end scored 3584/3584 on the old
+        check and 3514/3584 on the new one, and emitting osc_end on every
+        byte of every state scored 3584/3584 and 0/3584.  Both built and
+        run.  The sequence now comes from `exit_act[]`, the cell's action
+        and `entry_act[]`, in that order, with four hand-counted literals
+        for how many cells owe each box action.
