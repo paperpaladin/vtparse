@@ -9,6 +9,11 @@ set -u
 
 cd "$(dirname "$0")/.." || exit 1
 
+# Set by the self-test at the bottom of this file, which runs this script
+# again with one defect planted in what it reads, and requires red.  Empty on
+# an ordinary run, and the self-test only runs when it is empty.
+PLANT=${VTPARSE_SELFTEST:-}
+
 CC=${CC:-gcc}
 CFLAGS=${CFLAGS:--std=c11 -Wall -Wextra -Wpedantic -O2 -g}
 OUT=$(mktemp)
@@ -54,16 +59,30 @@ build() { # build <output> <sources...>
 
 printf '=== building (CC=%s CFLAGS=%s)\n' "$CC" "$CFLAGS"
 build ./vtparse main.c vtparse.c
-build ./t/table_test t/table_test.c vtparse.c
-build ./t/corpus_test t/corpus_test.c vtparse.c
-build ./t/width_diff t/width_diff.c vtparse.c
-build ./t/grapheme_test t/grapheme_test.c vtparse.c
-build ./t/utf8_dump t/utf8_dump.c vtparse.c
+# A plant run needs the CLI and nothing else, which is what keeps each of the
+# three self-test children to about a second.
+if [ -z "$PLANT" ]; then
+	build ./t/table_test t/table_test.c vtparse.c
+	build ./t/corpus_test t/corpus_test.c vtparse.c
+	build ./t/width_diff t/width_diff.c vtparse.c
+	build ./t/grapheme_test t/grapheme_test.c vtparse.c
+	build ./t/utf8_dump t/utf8_dump.c vtparse.c
+fi
 
-run "oracle 1: published state table (14 states x 256 bytes)" ./t/table_test
-run "oracle 4: real escape sequence corpus" ./t/corpus_test
-run "oracle 2: width vs libc wcwidth(3) over the BMP" ./t/width_diff
-run "oracle 3: UTF-8 decode vs CPython" python3 t/utf8_diff.py ./t/utf8_dump
+if [ "$PLANT" = rc ]; then
+	# A binary that prints its ok lines and then dies.  run() has to notice
+	# the status; the score is counted by grepping for "ok - " lines, so
+	# the ok line this prints is counted either way.
+	run "planted: a test program that dies after its last ok line" \
+		sh -c 'printf "ok - planted\n"; exit 7'
+elif [ "$PLANT" = build ]; then
+	build ./t/selftest-plant t/selftest-no-such-source.c
+elif [ -z "$PLANT" ]; then
+	run "oracle 1: published state table (14 states x 256 bytes)" ./t/table_test
+	run "oracle 4: real escape sequence corpus" ./t/corpus_test
+	run "oracle 2: width vs libc wcwidth(3) over the BMP" ./t/width_diff
+	run "oracle 3: UTF-8 decode vs CPython" python3 t/utf8_diff.py ./t/utf8_dump
+fi
 
 # The UCD is not in this repository; on this machine it is a flatpak host
 # mount.  Say so before the test runs, so that a run without it does not look
@@ -71,12 +90,14 @@ run "oracle 3: UTF-8 decode vs CPython" python3 t/utf8_diff.py ./t/utf8_dump
 # simply are not in the total, and a shrinking denominator that nothing
 # announces is how a conformance number stops meaning anything.
 GBT=${VTPARSE_UCD:-/run/host/usr/share/unicode/ucd}/auxiliary/GraphemeBreakTest.txt
-if [ ! -f "$GBT" ]; then
-	printf '\n!!! SKIP: %s is missing.\n' "$GBT"
-	printf '!!! UAX #29 conformance is NOT CHECKED on this run; 15 of the\n'
-	printf '!!! suite'"'"'s assertions are absent, not passing.\n'
+if [ -z "$PLANT" ]; then
+	if [ ! -f "$GBT" ]; then
+		printf '\n!!! SKIP: %s is missing.\n' "$GBT"
+		printf '!!! UAX #29 conformance is NOT CHECKED on this run; 15 of the\n'
+		printf '!!! suite'"'"'s assertions are absent, not passing.\n'
+	fi
+	run "oracle 5: UAX #29 vs GraphemeBreakTest.txt" ./t/grapheme_test
 fi
-run "oracle 5: UAX #29 vs GraphemeBreakTest.txt" ./t/grapheme_test
 
 # --- CLI golden output ------------------------------------------------------
 printf '\n--- CLI event stream\n'
@@ -88,7 +109,11 @@ printf '\n--- CLI event stream\n'
 printf '\033[1;31mhi\033]0;win\033\\\343\201\202\033P+q544e\033\\\n' \
 	| ./vtparse -u > ./t/cli.got 2>&1
 cli_rc=$?
-if diff -u ./t/cli.expected ./t/cli.got; then
+# The 'golden' plant compares the real output against an empty file instead,
+# so the comparison must disagree.  Nothing is corrupted to do it.
+EXP=./t/cli.expected
+[ "$PLANT" = golden ] && EXP=/dev/null
+if diff -u "$EXP" ./t/cli.got; then
 	say "ok - CLI event stream matches t/cli.expected"
 else
 	say "not ok - CLI event stream matches t/cli.expected"
@@ -111,6 +136,35 @@ for mode in '' '-u'; do
 		say "not ok - 400kB of /dev/urandom through vtparse ${mode:-(8-bit)}"
 	fi
 done
+
+# --- the harness's own reporting path ---------------------------------------
+# Nothing above checks say(), run(), build() or the two greps below, and that
+# is where this collection keeps finding its defects: derx broke its own
+# t/run.sh twenty ways and ten of them left the suite reporting a full pass.
+# So run this script again, once per plant, against something known to be
+# wrong, and require red each time.  The plants are in what the harness reads,
+# not in vtparse.c, so the library carries no test hook; a plant in the parser
+# itself would be stronger and is not what this is.
+#
+# The guard exits directly instead of printing "not ok", because the thing it
+# is guarding against includes the counting below.  A deleted counter cannot
+# report its own absence (zipc's lesson).  Exit 2, which no other path here
+# produces: a red suite exits 1.
+#
+# A plant run skips the five oracles, so each child is about a second.
+if [ -z "$PLANT" ]; then
+	for plant in golden rc build; do
+		if VTPARSE_SELFTEST=$plant "$0" >/dev/null 2>&1; then
+			printf 'FATAL: the harness scored a planted %s failure as a pass.\n' \
+				"$plant" >&2
+			printf 'The numbers below mean nothing until t/run.sh is fixed.\n' >&2
+			exit 2
+		fi
+	done
+	say "ok - a planted golden-output mismatch turns the suite red"
+	say "ok - a planted test program exiting non-zero turns the suite red"
+	say "ok - a planted compile failure turns the suite red"
+fi
 
 pass=$(grep -c '^ok - ' "$OUT")
 fail=$(grep -c '^not ok - ' "$OUT")

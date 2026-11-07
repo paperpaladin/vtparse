@@ -243,3 +243,13 @@ sanitizer can check and a reviewer cannot.
         run.  The sequence now comes from `exit_act[]`, the cell's action
         and `entry_act[]`, in that order, with four hand-counted literals
         for how many cells owe each box action.
+- [x] run the harness against a known-bad tree and require red
+      - why: `say()`, `run()`, `build()` and the two `grep -c` calls score
+        every other check here and nothing scored them.  Five one-line
+        mutations of `t/run.sh` all reported a full pass and exited 0,
+        including dropping the final `[ "$fail" -eq 0 ]`, which is what
+        stands between a red tree and a commit.  The script now re-runs
+        itself once per plant (an empty golden file, a program that exits 7,
+        a missing source) and requires each child red; all five mutations
+        now exit 2.  The guard exits directly rather than counting a
+        failure, since the counter is one of the things being guarded.

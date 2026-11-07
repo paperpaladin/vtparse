@@ -162,16 +162,19 @@ ok - vtparse exited 0 on the golden input
 --- random input smoke test
 ok - 400kB of /dev/urandom through vtparse (8-bit)
 ok - 400kB of /dev/urandom through vtparse -u
+ok - a planted golden-output mismatch turns the suite red
+ok - a planted test program exiting non-zero turns the suite red
+ok - a planted compile failure turns the suite red
 
-135 passed, 0 failed
+138 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 135 assertions under
+Also `make test-asan` (the same 138 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-15 of those 135 need `GraphemeBreakTest.txt`, which is not in this repository:
+15 of those 138 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the total drops to 121, one of which is the skip notice
+a SKIP banner and the total drops to 124, one of which is the skip notice
 itself.  It is a banner and not a silent subtraction on purpose: a conformance
 score whose denominator can shrink without saying so is not a score.  The two
 exhaustive single-code-point checks need no corpus and still run.
@@ -418,6 +421,43 @@ owe each box action (hook 378, unhook 35, osc_start 16, osc_end 35), counted
 from the published diagram rather than from the arrays in the test, so a
 transcription that moved a cell between two states prints a disagreement
 instead of agreeing with itself.
+
+### The harness is run against a known-bad tree
+
+`t/run.sh` reports through `say()`, `run()`, `build()` and two `grep -c`
+calls at the bottom, and until this commit nothing checked any of them.  Five
+mutations of the file at the previous commit, each one line and each run
+against an unmodified parser:
+
+```
+drop the final [ "$fail" -eq 0 ]            135 passed, 0 failed   exit 0
+grep -c '^not ok - ' misspelt               135 passed, 0 failed   exit 0
+run() stops reading a program's status      135 passed, 0 failed   exit 0
+build() stops reporting a compile failure   135 passed, 0 failed   exit 0
+say() stops appending to the log            131 passed, 0 failed   exit 0
+```
+
+All five green.  The first is the one that would have let a red tree through
+`cq c`, and the fifth drops four assertions out of the score with nothing to
+say they are missing.
+
+So the script now runs itself three more times, once per plant, and requires
+each child to come back red: the golden comparison pointed at an empty file,
+a test program that prints an `ok` line and then exits 7, and a `build()`
+call on a source file that does not exist.  Each child skips the five
+oracles, so the three together cost about a second.  All five mutations above
+now exit 2 and name the plant that was scored as a pass.
+
+The guard `exit`s rather than printing `not ok`, because the counting at the
+bottom of the file is one of the things it is guarding: a deleted counter
+cannot report its own absence.  Exit 2 is not a code any other path here
+produces, since a red suite exits 1.
+
+What this does not do is plant a defect in `vtparse.c`.  The plants are in
+what the harness reads, so the library carries no test hook; a mutation of
+the parser itself would be a stronger instrument, and the commit that drove
+every table cell through the live parser is the one that measured those by
+hand.
 
 ## What does not work
 
