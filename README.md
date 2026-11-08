@@ -459,6 +459,43 @@ the parser itself would be a stronger instrument, and the commit that drove
 every table cell through the live parser is the one that measured those by
 hand.
 
+### What a fresh clone gets
+
+Measured rather than reasoned about, because two of the five oracles are not
+in the repository.  `git clone` into an empty directory, then `make test`:
+
+```
+clone, the UCD host mount present     138 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    124 passed, 0 failed
+                                      SKIP banner, plus one counted SKIP line
+```
+
+Building needs gcc and nothing else.  Both generated headers are committed
+(`width_table.h`, `grapheme_table.h`), the suite reads no sibling directory,
+and no part of the corpus is fetched or cached.
+
+What does come from the machine:
+
+- `GraphemeBreakTest.txt`, oracle 5.  On this machine it is a flatpak host
+  mount under `/run/host/usr/share/unicode/ucd`.  Without it the total drops
+  by 14: 15 assertions are absent and one counted `ok - SKIP` line takes
+  their place, with a banner before the run saying so.
+- glibc's `wcwidth(3)`, oracle 2.  The disagreement table below is a fact
+  about this machine's glibc 2.41 at Unicode 16.0 and the locale it resolved,
+  not about vtparse, and another glibc moves every row of it.  The check is a
+  floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
+  machine with no UTF-8 locale at all: `t/width_diff.c` then prints one
+  counted `ok - SKIP` and the total falls to 137 with nothing else to say
+  so.  That path is unreached here, because `C.UTF-8` is built into glibc and
+  `LOCPATH` does not hide it, so it is a reading of the code and not a
+  measurement.
+- `python3`, for oracle 3.  A program rather than a corpus, and `run()` reads
+  its status: the same construct returns 127 for a command that cannot be
+  found, so a machine without python3 gets a red suite rather than a smaller
+  one.  Measured on the construct, not by uninstalling python3.
+
+`/dev/urandom` feeds the smoke test, which is input and not an oracle.
+
 ## What does not work
 
 - `SGR` with colon sub-parameters is silently dropped.  The published table

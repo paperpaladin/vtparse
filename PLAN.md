@@ -253,3 +253,13 @@ sanitizer can check and a reviewer cannot.
         a missing source) and requires each child red; all five mutations
         now exit 2.  The guard exits directly rather than counting a
         failure, since the counter is one of the things being guarded.
+- [x] establish what a fresh clone of this repository measures
+      - why: `zstdf` reported 57541 of 57541 over a third of its corpus
+        because 460 of its files came from this machine, and nothing in the
+        output could tell.  Cloned into an empty directory: 138 with the UCD
+        host mount present, 124 without it, and the drop is announced both
+        before and inside the run.  Two oracles come from the machine, the
+        UCD file and glibc's `wcwidth`, and the README now says which
+        numbers belong to the machine rather than to the repository.  The
+        one path that could go quiet is `width_diff`'s no-UTF-8-locale skip,
+        which could not be reached here: `C.UTF-8` is built into glibc.
