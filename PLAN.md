@@ -263,3 +263,12 @@ sanitizer can check and a reviewer cannot.
         numbers belong to the machine rather than to the repository.  The
         one path that could go quiet is `width_diff`'s no-UTF-8-locale skip,
         which could not be reached here: `C.UTF-8` is built into glibc.
+- [x] a check oracle 2 cannot make about itself
+      - why: a differential oracle is blind to its subject being replaced by
+        its own oracle.  With `vtwidth()` calling `wcwidth()`, the width
+        comparison reported 65536 agree, 0 differ, 100.0000%, and both its
+        assertions passed; the agreement rate rose.  Six point checks in
+        `t/corpus_test.c` caught it by accident, because that program sets no
+        locale.  The new check is that `vtwidth()` does not read the locale,
+        which a table compiled into the library cannot and `wcwidth()` must,
+        so it needs no UCD and no pinned Unicode version.

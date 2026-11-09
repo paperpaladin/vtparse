@@ -90,5 +90,32 @@ int main(void)
 	   " codepoints (%.4f%%)", agree, BMP, 100.0 * agree / BMP);
 	OK(differ == 0 || groups > 0, "%d disagreements reported as %d ranges",
 	   differ, groups);
+
+	/* A differential oracle cannot see its subject being replaced by its
+	 * own oracle.  Measured: with vtwidth() delegating to wcwidth(), the
+	 * comparison above reports 65536 agree, 0 differ, 100.0000%, and both
+	 * assertions pass.  What caught it was six point checks in
+	 * t/corpus_test.c, and only because that program sets no locale, so
+	 * wcwidth() there answers for ASCII alone.  In a locale-aware build
+	 * those six agree with glibc too.
+	 *
+	 * vtwidth() reads a table compiled into the library, so its answers
+	 * cannot depend on the locale.  wcwidth()'s must.  That is the
+	 * difference this check is on, and it needs no UCD and no pinned
+	 * Unicode version to make it. */
+	{
+		char first[64];
+		long sum = 0, csum = 0;
+
+		snprintf(first, sizeof first, "%s", loc);
+		for (cp = 0; cp < BMP; cp++)
+			sum += vtwidth((uint32_t)cp);
+		if (!setlocale(LC_ALL, "C"))
+			printf("# setlocale(LC_ALL, \"C\") failed\n");
+		for (cp = 0; cp < BMP; cp++)
+			csum += vtwidth((uint32_t)cp);
+		OK(sum == csum, "vtwidth does not read the locale: BMP width"
+		   " total is %ld in %s and %ld in C", sum, first, csum);
+	}
 	return tap_fail;
 }

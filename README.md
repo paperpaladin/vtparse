@@ -115,6 +115,7 @@ ok - vtparse struct is 664 bytes, no heap needed
 # 65437 agree, 99 differ in 24 ranges, 99.8489% agreement
 ok - vtwidth agrees with wcwidth(3) on 65437/65536 BMP codepoints (99.8489%)
 ok - 99 disagreements reported as 24 ranges
+ok - vtwidth does not read the locale: BMP width total is 99463 in en_US.UTF-8 and 99463 in C
 
 --- oracle 3: UTF-8 decode vs CPython
 ok - every single byte: 256/256 match CPython
@@ -166,15 +167,15 @@ ok - a planted golden-output mismatch turns the suite red
 ok - a planted test program exiting non-zero turns the suite red
 ok - a planted compile failure turns the suite red
 
-138 passed, 0 failed
+139 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 138 assertions under
+Also `make test-asan` (the same 139 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-15 of those 138 need `GraphemeBreakTest.txt`, which is not in this repository:
+15 of those 139 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the total drops to 124, one of which is the skip notice
+a SKIP banner and the total drops to 125, one of which is the skip notice
 itself.  It is a banner and not a silent subtraction on purpose: a conformance
 score whose denominator can shrink without saying so is not a score.  The two
 exhaustive single-code-point checks need no corpus and still run.
@@ -459,14 +460,34 @@ the parser itself would be a stronger instrument, and the commit that drove
 every table cell through the live parser is the one that measured those by
 hand.
 
+### A differential oracle cannot see its subject become its oracle
+
+`t/width_diff.c` compares `vtwidth()` with glibc's `wcwidth(3)`.  With
+`vtwidth()` replaced by a call to `wcwidth()`, that comparison reports
+
+```
+# 65536 agree, 0 differ in 0 ranges, 100.0000% agreement
+```
+
+and both of its assertions pass, with the agreement rate going up.  The
+mutation was caught by six point checks in `t/corpus_test.c`, and only
+because that program sets no locale, so `wcwidth()` there answers for ASCII
+alone; in a locale-aware build those six agree with glibc as well.
+
+The check added for it is on a property neither the UCD nor a pinned Unicode
+version is needed for: `vtwidth()` answers from a table compiled into the
+library, so it cannot depend on the locale, and `wcwidth()` must.  The BMP
+width total is 99,463 in `en_US.UTF-8` and 99,463 in `C`; under the mutation
+it is 99,327 and -65,345.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     138 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    124 passed, 0 failed
+clone, the UCD host mount present     139 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    125 passed, 0 failed
                                       SKIP banner, plus one counted SKIP line
 ```
 
