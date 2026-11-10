@@ -287,3 +287,10 @@ sanitizer can check and a reviewer cannot.
         locale.  The new check is that `vtwidth()` does not read the locale,
         which a table compiled into the library cannot and `wcwidth()` must,
         so it needs no UCD and no pinned Unicode version.
+- [x] stop discarding the decode helper's stderr
+      - why: `t/utf8_diff.py` read `t/utf8_dump`'s exit status and dropped
+        its stderr whenever that status was zero, which is where a UBSan
+        report lands: it prints and continues by default.  One planted
+        `fprintf(stderr, ...)` left the previous version printing 17 ok
+        lines, no not ok, and exiting 0.  The stream is now printed and
+        counted, one assertion per invocation.

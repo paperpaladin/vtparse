@@ -129,11 +129,13 @@ ok - known hard cases: 26/26 match CPython
 ok - fuzz: random bytes: 8000/8000 match CPython
 ok - fuzz: random bytes biased to lead/continuation bytes: 8000/8000 match CPython
 # 88954 cases, 88954 agree, 0 differ
+ok - ./t/utf8_dump (decode) wrote nothing to stderr
 ok - 88954/88954 sequences decode identically to CPython
 ok - encode 1 byte: 128/128 match CPython
 ok - encode 2 bytes: 1920/1920 match CPython
 ok - encode 3 bytes: 61440/61440 match CPython
 ok - encode 4 bytes: 1048576/1048576 match CPython
+ok - ./t/utf8_dump -e wrote nothing to stderr
 ok - encode refused: 2053/2053 match CPython
 
 --- oracle 5: UAX #29 vs GraphemeBreakTest.txt
@@ -172,15 +174,15 @@ ok - a planted golden-output mismatch turns the suite red
 ok - a planted test program exiting non-zero turns the suite red
 ok - a planted compile failure turns the suite red
 
-144 passed, 0 failed
+146 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 144 assertions under
+Also `make test-asan` (the same 146 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-15 of those 144 need `GraphemeBreakTest.txt`, which is not in this repository:
+15 of those 146 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the total drops to 130, one of which is the skip notice
+a SKIP banner and the total drops to 132, one of which is the skip notice
 itself.  It is a banner and not a silent subtraction on purpose: a conformance
 score whose denominator can shrink without saying so is not a score.  The two
 exhaustive single-code-point checks need no corpus and still run.
@@ -410,6 +412,23 @@ NEW run():  ok=1  not-ok=1
 
 `tzf/t/run.sh` in the same directory already did it this way.
 
+### A diagnostic on stderr from a process that exits 0
+
+Two exit statuses were read and one stream was not.  `t/utf8_diff.py` ran
+`t/utf8_dump`, checked its status, and threw away its stderr whenever that
+status was zero, so a diagnostic from a process that then exited cleanly had
+nowhere to arrive.  UBSan is the case that matters: it reports and carries on
+by default.
+
+Measured, with one `fprintf(stderr, ...)` planted in `utf8_dump` and nothing
+else changed: the previous version printed 17 `ok` lines, no `not ok`, and
+exited 0.  The helper's stderr is now printed as `#` lines and counted as a
+failure, one assertion per invocation, and the plant turns both red.
+
+`make test-asan` already sets `UBSAN_OPTIONS=halt_on_error=1`, so this is a
+second lock on that door rather than the only one.  The door it is the only
+lock on is a helper that writes a diagnostic of its own and exits 0 anyway.
+
 ### The callback check used to compare two absences
 
 Driving the parser with every cell was the fix for a table test that only
@@ -503,8 +522,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     144 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    130 passed, 0 failed
+clone, the UCD host mount present     146 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    132 passed, 0 failed
                                       SKIP banner, plus one counted SKIP line
 ```
 
@@ -523,7 +542,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then prints one
-  counted `ok - SKIP` and the total falls to 142 with nothing else to say
+  counted `ok - SKIP` and the total falls to 144 with nothing else to say
   so.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

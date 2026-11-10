@@ -118,6 +118,32 @@ ENCODE_CLASSES = [('1 byte', 128), ('2 bytes', 1920), ('3 bytes', 61440),
 OUT_OF_RANGE = [0x110000, 0x110001, 0x1FFFFF, 0x7FFFFFFF, 0xFFFFFFFF]
 
 
+def run_dump(label, args, stdin):
+    """Run the helper over stdin and return its stdout lines, or None.
+
+    The exit status was already read here.  stderr was thrown away whenever
+    the status was zero, which is the shape that lets a loud check go
+    unheard: UBSan reports and continues by default, so a diagnostic can
+    reach stderr from a process that exits 0 and compares clean.  The
+    Makefile sets halt_on_error=1 for `make test-asan`, so this is a second
+    lock on the same door rather than the only one, and `utf8_dump` has one
+    diagnostic of its own, which exits 2.
+    """
+    res = subprocess.run([DUMP] + args, input=stdin, capture_output=True,
+                         text=True)
+    if res.returncode != 0:
+        print('not ok - %s %s exited %d: %s'
+              % (DUMP, label, res.returncode, res.stderr.strip()))
+        return None
+    for line in res.stderr.splitlines():
+        print('#   stderr: %s' % line)
+    print('%sok - %s %s wrote nothing to stderr'
+          % ('' if not res.stderr else 'not ', DUMP, label))
+    if res.stderr:
+        return None
+    return res.stdout.split('\n')
+
+
 def encode_check():
     """The same oracle in the other direction: vtutf8_encode vs CPython.
 
@@ -128,13 +154,9 @@ def encode_check():
     """
     cps = list(range(0x110000)) + OUT_OF_RANGE
     stdin = ''.join('%X\n' % cp for cp in cps)
-    res = subprocess.run([DUMP, '-e'], input=stdin, capture_output=True,
-                         text=True)
-    if res.returncode != 0:
-        print('not ok - %s -e exited %d: %s'
-              % (DUMP, res.returncode, res.stderr.strip()))
+    got = run_dump('-e', ['-e'], stdin)
+    if got is None:
         return 1
-    got = res.stdout.split('\n')
 
     tally = {name: [0, 0] for name, _ in ENCODE_CLASSES}
     example = {}
@@ -181,12 +203,9 @@ def main():
         raws.append(raw)
 
     stdin = ''.join(r.hex() + '\n' for r in raws)
-    res = subprocess.run([DUMP], input=stdin, capture_output=True, text=True)
-    if res.returncode != 0:
-        print('not ok - %s exited %d: %s'
-              % (DUMP, res.returncode, res.stderr.strip()))
+    got = run_dump('(decode)', [], stdin)
+    if got is None:
         return 1
-    got = res.stdout.split('\n')
 
     per_group = {}
     examples = {}
