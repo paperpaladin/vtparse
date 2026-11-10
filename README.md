@@ -182,10 +182,12 @@ Also `make test-asan` (the same 146 assertions under
 
 15 of those 146 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the total drops to 132, one of which is the skip notice
-itself.  It is a banner and not a silent subtraction on purpose: a conformance
-score whose denominator can shrink without saying so is not a score.  The two
-exhaustive single-code-point checks need no corpus and still run.
+a SKIP banner and the run reports `131 passed, 0 failed, 1 skipped`.  The
+fall is exactly the 15, because the line that replaces them is counted as a
+skip and not as a pass.  It is a banner and not a silent subtraction on
+purpose: a conformance score whose denominator can shrink without saying so
+is not a score.  The two exhaustive single-code-point checks need no corpus
+and still run.
 
 ## Usage
 
@@ -412,6 +414,19 @@ NEW run():  ok=1  not-ok=1
 
 `tzf/t/run.sh` in the same directory already did it this way.
 
+### A skip was being counted as a pass
+
+`t/run.sh` scores by counting `ok - ` lines, and the two oracles that can
+lose their corpus announce the loss with an `ok - SKIP` line precisely so
+that the absence is counted somewhere rather than vanishing.  Counted as a
+pass, though, it made the headline figure describe less than it said: with
+the UCD missing, 15 assertions went away and the total fell by 14.
+
+Skips are now subtracted from the pass count and printed on their own:
+146/0/0 here, and `131 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+pointed at an empty directory, which is a fall of exactly 15.  The number in
+front of the word "passed" is now only ever checks that ran.
+
 ### A diagnostic on stderr from a process that exits 0
 
 Two exit statuses were read and one stream was not.  `t/utf8_diff.py` ran
@@ -523,8 +538,8 @@ in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
 clone, the UCD host mount present     146 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    132 passed, 0 failed
-                                      SKIP banner, plus one counted SKIP line
+clone, VTPARSE_UCD set to an empty    131 passed, 0 failed, 1 skipped
+                                      and a SKIP banner before the run
 ```
 
 Building needs gcc and nothing else.  Both generated headers are committed
@@ -535,15 +550,15 @@ What does come from the machine:
 
 - `GraphemeBreakTest.txt`, oracle 5.  On this machine it is a flatpak host
   mount under `/run/host/usr/share/unicode/ucd`.  Without it the total drops
-  by 14: 15 assertions are absent and one counted `ok - SKIP` line takes
-  their place, with a banner before the run saying so.
+  by 15, which is the number of assertions that are absent, and a banner
+  before the run plus a `1 skipped` on the summary line say so.
 - glibc's `wcwidth(3)`, oracle 2.  The disagreement table below is a fact
   about this machine's glibc 2.41 at Unicode 16.0 and the locale it resolved,
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
-  machine with no UTF-8 locale at all: `t/width_diff.c` then prints one
-  counted `ok - SKIP` and the total falls to 144 with nothing else to say
-  so.  That path is unreached here, because `C.UTF-8` is built into glibc and
+  machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
+  one `ok - SKIP` line, so its three assertions become `143 passed, 0
+  failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.
 - `python3`, for oracle 3.  A program rather than a corpus, and `run()` reads

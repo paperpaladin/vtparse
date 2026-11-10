@@ -168,5 +168,18 @@ fi
 
 pass=$(grep -c '^ok - ' "$OUT")
 fail=$(grep -c '^not ok - ' "$OUT")
-printf '\n%s passed, %s failed\n' "$pass" "$fail"
+# A skip is not a pass.  Both oracles that can lose their corpus say so with
+# an "ok - SKIP" line, so that the absence is counted somewhere instead of
+# vanishing, and counting it as a pass makes the headline number describe less
+# than it says: with the UCD absent, 15 assertions go away and the total fell
+# by 14.  Subtracted here and printed on its own, so the number before the
+# word "passed" is only ever checks that ran.
+skip=$(grep -c '^ok - SKIP' "$OUT")
+pass=$((pass - skip))
+if [ "$skip" -gt 0 ]; then
+	printf '\n%s passed, %s failed, %s skipped (an oracle corpus is missing)\n' \
+		"$pass" "$fail" "$skip"
+else
+	printf '\n%s passed, %s failed\n' "$pass" "$fail"
+fi
 [ "$fail" -eq 0 ]

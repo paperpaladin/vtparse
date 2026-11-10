@@ -294,3 +294,10 @@ sanitizer can check and a reviewer cannot.
         `fprintf(stderr, ...)` left the previous version printing 17 ok
         lines, no not ok, and exiting 0.  The stream is now printed and
         counted, one assertion per invocation.
+- [x] count a skip as a skip rather than as a pass
+      - why: the score is the count of `ok - ` lines, and the two oracles
+        that can lose their corpus announce it with an `ok - SKIP` line, so
+        the announcement was being counted as a passing check.  With the UCD
+        absent, 15 assertions went away and the total fell by 14.  Skips are
+        subtracted and printed on their own line now: `131 passed, 0 failed,
+        1 skipped`, a fall of exactly 15.
