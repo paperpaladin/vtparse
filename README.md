@@ -117,7 +117,7 @@ ok - vtwidth agrees with wcwidth(3) on 65437/65536 BMP codepoints (99.8489%)
 ok - 99 disagreements reported as 24 ranges
 ok - vtwidth does not read the locale: BMP width total is 99463 in en_US.UTF-8 and 99463 in C
 
---- oracle 3: UTF-8 decode vs CPython
+--- oracle 3: UTF-8 decode and encode vs CPython
 ok - every single byte: 256/256 match CPython
 ok - two-byte: every lead x sampled second byte: 1664/1664 match CPython
 ok - two-byte: every valid 2-byte sequence: 1920/1920 match CPython
@@ -130,6 +130,11 @@ ok - fuzz: random bytes: 8000/8000 match CPython
 ok - fuzz: random bytes biased to lead/continuation bytes: 8000/8000 match CPython
 # 88954 cases, 88954 agree, 0 differ
 ok - 88954/88954 sequences decode identically to CPython
+ok - encode 1 byte: 128/128 match CPython
+ok - encode 2 bytes: 1920/1920 match CPython
+ok - encode 3 bytes: 61440/61440 match CPython
+ok - encode 4 bytes: 1048576/1048576 match CPython
+ok - encode refused: 2053/2053 match CPython
 
 --- oracle 5: UAX #29 vs GraphemeBreakTest.txt
 # corpus /run/host/usr/share/unicode/ucd/auxiliary/GraphemeBreakTest.txt, vtparse grapheme table Unicode 18.0.0
@@ -167,15 +172,15 @@ ok - a planted golden-output mismatch turns the suite red
 ok - a planted test program exiting non-zero turns the suite red
 ok - a planted compile failure turns the suite red
 
-139 passed, 0 failed
+144 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 139 assertions under
+Also `make test-asan` (the same 144 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-15 of those 139 need `GraphemeBreakTest.txt`, which is not in this repository:
+15 of those 144 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the total drops to 125, one of which is the skip notice
+a SKIP banner and the total drops to 130, one of which is the skip notice
 itself.  It is a banner and not a silent subtraction on purpose: a conformance
 score whose denominator can shrink without saying so is not a score.  The two
 exhaustive single-code-point checks need no corpus and still run.
@@ -280,7 +285,7 @@ The brief for this project asked for 4096 pairs, assuming 16 states.  That publi
 as "DCS_*" and "SOS/PM/APC", which can be miscounted as more.  3584 is the real
 number and it is 100%.
 
-2. CPython's UTF-8 decoder.  `t/utf8_diff.py` generates 88,954 byte
+2. CPython's UTF-8 codec.  `t/utf8_diff.py` generates 88,954 byte
 sequences, every single byte, every two-byte sequence with a sampled or
 exhaustive second byte, the exhaustive 3-byte space `E0-EF x 80-BF x 80-BF`,
 four-byte boundary cases, the Unicode TR#36 examples, overlongs, surrogates,
@@ -296,6 +301,18 @@ so-far-well-formed prefix is a single subpart).  A truncated sequence at end of
 input becomes U+FFFD on `vtparse_flush()`, not before. The next `read()` may
 complete it.  This is the same rule CPython uses, and that is what makes the
 comparison meaningful, not circular.
+
+The encode direction goes the same way.  `vtutf8_encode()` is compared with
+`chr(cp).encode('utf-8')` for every code point and for five values above
+U+10FFFF, 1,114,117 comparisons, reported in five classes by encoded length
+with the size of each class pinned as a literal (128, 1920, 61440, 1048576,
+and 2053 refusals).  The refusals are the part worth having an outside
+authority for: CPython raises for a surrogate and for anything out of range,
+and `vtutf8_encode()` returns 0 for exactly that set, so "it refuses" is a
+comparison and not a decision made here.  Three planted defects, each caught
+in its own class: dropping the surrogate guard left 5 of 2053 refusals,
+dropping one continuation mask left 30720 of 61440 three-byte forms, and
+moving the three-byte bound by one code point left 1048575 of 1048576.
 
 3. libc `wcwidth(3)`.  `t/width_diff.c` compares `vtwidth()` with glibc over
 the entire BMP in `en_US.UTF-8`.  Agreement is **65437/65536 = 99.8489%**.  The
@@ -486,8 +503,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     139 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    125 passed, 0 failed
+clone, the UCD host mount present     144 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    130 passed, 0 failed
                                       SKIP banner, plus one counted SKIP line
 ```
 
@@ -506,7 +523,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then prints one
-  counted `ok - SKIP` and the total falls to 137 with nothing else to say
+  counted `ok - SKIP` and the total falls to 142 with nothing else to say
   so.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

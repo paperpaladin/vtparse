@@ -21,9 +21,30 @@ static int unhex(int c)
 	return -1;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
 	char line[4096];
+
+	/* -e runs the other direction for the same oracle: one hex code point
+	 * per line in, its UTF-8 bytes out as hex, or "-" for a code point
+	 * UTF-8 cannot represent.  CPython raises on exactly those, so the
+	 * refusal is compared rather than assumed. */
+	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'e') {
+		while (fgets(line, sizeof(line), stdin)) {
+			char buf[4];
+			unsigned long cp = strtoul(line, NULL, 16);
+			int n = vtutf8_encode((uint32_t)cp, buf), i;
+
+			if (!n) {
+				printf("-\n");
+				continue;
+			}
+			for (i = 0; i < n; i++)
+				printf("%02X", (unsigned char)buf[i]);
+			putchar('\n');
+		}
+		return 0;
+	}
 
 	while (fgets(line, sizeof(line), stdin)) {
 		vtutf8 d;

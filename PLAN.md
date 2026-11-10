@@ -12,7 +12,9 @@ immediately: UTF-8 decoding and display width.
   `OSC_START`/`OSC_PUT`/`OSC_END`, with parameters, intermediates and the
   accumulated string payload readable from the struct.
 - `vtutf8_push()` decodes bytes to codepoints with one U+FFFD per maximal
-  ill-formed subpart; `vtwidth(cp)` returns -1/0/1/2 like `wcwidth(3)`.
+  ill-formed subpart and `vtutf8_encode()` goes back the other way, refusing
+  a surrogate or a value above U+10FFFF rather than substituting anything;
+  `vtwidth(cp)` returns -1/0/1/2 like `wcwidth(3)`.
 - `vtgb_break()` says where UAX #29 extended grapheme cluster boundaries fall,
   one code point at a time and in two bytes of state; `vtwidth_cluster()`
   segments one cluster out of an array and returns its display width.  The
@@ -54,11 +56,14 @@ Ranked by how much each one would catch, strongest first.
    lands where the table says and fires the callback the table says.  This is
    the only oracle that is a genuine external specification, not a
    comparison against another implementation's opinion.
-2. CPython's UTF-8 decoder.  `t/utf8_diff.py` decodes 88,954 generated
+2. CPython's UTF-8 codec.  `t/utf8_diff.py` decodes 88,954 generated
    sequences, valid and invalid, with our decoder and with
    `bytes.decode('utf-8', errors='replace')`, and compares codepoint sequences.
    Invalid input is where decoders disagree, and the exhaustive three-byte sweep
-   plus the TR#36 examples pin down the maximal-subpart rule exactly.
+   plus the TR#36 examples pin down the maximal-subpart rule exactly.  The
+   encode direction is compared the same way against
+   `chr(cp).encode('utf-8')`, every code point and five above U+10FFFF, which
+   makes the refusal an agreement with CPython rather than a local decision.
 3. libc `wcwidth(3)`.  `t/width_diff.c` compares `vtwidth()` against glibc
    over the whole BMP in a UTF-8 locale.  Not a perfect oracle: the two tables
    come from different Unicode versions and the drift is real, so the test
@@ -219,6 +224,16 @@ sanitizer can check and a reviewer cannot.
 - [ ] UTF-8 encode, and a width-aware column-truncation helper
       - why: every consumer of this library writes both of those itself within
         a day.
+      - landed: `vtutf8_encode(cp, out[4])` returns 1 to 4 bytes, or 0 for a
+        surrogate or a value above U+10FFFF.  `t/utf8_diff.py` compares it
+        with `chr(cp).encode('utf-8')` for all 1,114,112 code points plus
+        five out of range, in five classes by encoded length, each class size
+        a pinned literal.  CPython raises on exactly the set we return 0 for,
+        so the refusal has the same oracle as the answer.  Three planted
+        defects each died in their own class.
+      - remains: the column-truncation helper, which needs a cluster-aware
+        width and therefore a convention with no oracle (see the README on
+        `vtwidth_cluster()`), so it is not a slice to take quietly.
 - [ ] DEC charset mapping (SCS plus the line-drawing set) behind a flag
       - why: `ESC ( 0` is reported and then ignored, so box-drawing output from
         anything older than Unicode renders as ASCII letters.

@@ -101,6 +101,13 @@ void vtutf8_init(vtutf8 *d);
 int vtutf8_push(vtutf8 *d, unsigned char b, uint32_t *cp);
 /* End of input: 1 if a truncated sequence produced a final U+FFFD. */
 int vtutf8_flush(vtutf8 *d, uint32_t *cp);
+/* The other direction.  Writes the UTF-8 form of cp into out and returns the
+ * number of bytes, 1 to 4.  Returns 0 and writes nothing for a value UTF-8
+ * cannot represent: a UTF-16 surrogate (U+D800..U+DFFF) or anything above
+ * U+10FFFF.  It refuses rather than substituting U+FFFD, because the caller
+ * knows what it meant and a library that invents bytes cannot be checked
+ * against one that raises. */
+int vtutf8_encode(uint32_t cp, char out[4]);
 
 typedef struct vtparse vtparse;
 typedef void (*vtparse_cb)(vtparse *p, vtparse_action action, uint32_t ch);

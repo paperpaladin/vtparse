@@ -109,6 +109,68 @@ def cases():
         yield name, bytes(rnd.choice(pool) for _ in range(n))
 
 
+# Code points per encoded length, a fact about UTF-8 rather than about this
+# code: 128 below U+0080, 1920 below U+0800, 63488 below U+10000 less the 2048
+# surrogates, 1048576 above it.  The refusals are those 2048 plus the five
+# out-of-range values tried below, which CPython's chr() refuses outright.
+ENCODE_CLASSES = [('1 byte', 128), ('2 bytes', 1920), ('3 bytes', 61440),
+                  ('4 bytes', 1048576), ('refused', 2053)]
+OUT_OF_RANGE = [0x110000, 0x110001, 0x1FFFFF, 0x7FFFFFFF, 0xFFFFFFFF]
+
+
+def encode_check():
+    """The same oracle in the other direction: vtutf8_encode vs CPython.
+
+    Every code point, plus five values above U+10FFFF.  CPython raises for a
+    surrogate and for anything out of range, and vtutf8_encode returns 0 for
+    the same set, so the refusal has an outside authority too and is not
+    something this repository decided on its own.
+    """
+    cps = list(range(0x110000)) + OUT_OF_RANGE
+    stdin = ''.join('%X\n' % cp for cp in cps)
+    res = subprocess.run([DUMP, '-e'], input=stdin, capture_output=True,
+                         text=True)
+    if res.returncode != 0:
+        print('not ok - %s -e exited %d: %s'
+              % (DUMP, res.returncode, res.stderr.strip()))
+        return 1
+    got = res.stdout.split('\n')
+
+    tally = {name: [0, 0] for name, _ in ENCODE_CLASSES}
+    example = {}
+    for i, cp in enumerate(cps):
+        try:
+            enc = chr(cp).encode('utf-8')
+            want = enc.hex().upper()
+            name = '%d byte%s' % (len(enc), '' if len(enc) == 1 else 's')
+        except (UnicodeEncodeError, ValueError):
+            want, name = '-', 'refused'
+        mine = got[i] if i < len(got) else '<missing>'
+        if mine == want:
+            tally[name][0] += 1
+        else:
+            tally[name][1] += 1
+            example.setdefault(name, (cp, want, mine))
+
+    fail = 0
+    for name, expected in ENCODE_CLASSES:
+        good, bad = tally[name]
+        # Both halves matter: bad == 0 holds for an empty class as well, and
+        # the expected count is what stops a shortened sweep reading as a
+        # pass. The counts are pinned literals for the same reason the
+        # decode denominator is.
+        ok = bad == 0 and good == expected
+        print('%sok - encode %s: %d/%d match CPython'
+              % ('' if ok else 'not ', name, good, expected))
+        if not ok:
+            fail = 1
+            if name in example:
+                cp, want, mine = example[name]
+                print('#   e.g. U+%04X: cpython=[%s] vtparse=[%s]'
+                      % (cp, want, mine))
+    return fail
+
+
 def main():
     if not os.path.exists(DUMP):
         print('not ok - %s missing' % DUMP)
@@ -165,7 +227,7 @@ def main():
         fail = 1
     print('%sok - %d/%d sequences decode identically to CPython'
           % ('' if total_bad == 0 else 'not ', total_ok, total))
-    return fail
+    return fail | encode_check()
 
 
 if __name__ == '__main__':
