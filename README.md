@@ -477,9 +477,9 @@ instead of agreeing with itself.
 ### The harness is run against a known-bad tree
 
 `t/run.sh` reports through `say()`, `run()`, `build()` and two `grep -c`
-calls at the bottom, and until this commit nothing checked any of them.  Five
-mutations of the file at the previous commit, each one line and each run
-against an unmodified parser:
+calls at the bottom, and nothing checked any of them until the self-test
+below was added.  Five mutations of the file as it stood then, when the suite
+was at 135 checks, each one line and each run against an unmodified parser:
 
 ```
 drop the final [ "$fail" -eq 0 ]            135 passed, 0 failed   exit 0
