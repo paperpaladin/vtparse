@@ -60,13 +60,17 @@ build() { # build <output> <sources...>
 printf '=== building (CC=%s CFLAGS=%s)\n' "$CC" "$CFLAGS"
 build ./vtparse main.c vtparse.c
 # A plant run needs the CLI and nothing else, which is what keeps each of the
-# three self-test children to about a second.
+# three self-test children to about a second.  The `skip` child is the one
+# exception: it is there to make an oracle lose its corpus, so it needs the
+# oracle that can lose one.
 if [ -z "$PLANT" ]; then
 	build ./t/table_test t/table_test.c vtparse.c
 	build ./t/corpus_test t/corpus_test.c vtparse.c
 	build ./t/width_diff t/width_diff.c vtparse.c
 	build ./t/grapheme_test t/grapheme_test.c vtparse.c
 	build ./t/utf8_dump t/utf8_dump.c vtparse.c
+elif [ "$PLANT" = skip ]; then
+	build ./t/grapheme_test t/grapheme_test.c vtparse.c
 fi
 
 if [ "$PLANT" = rc ]; then
@@ -90,7 +94,7 @@ fi
 # simply are not in the total, and a shrinking denominator that nothing
 # announces is how a conformance number stops meaning anything.
 GBT=${VTPARSE_UCD:-/run/host/usr/share/unicode/ucd}/auxiliary/GraphemeBreakTest.txt
-if [ -z "$PLANT" ]; then
+if [ -z "$PLANT" ] || [ "$PLANT" = skip ]; then
 	if [ ! -f "$GBT" ]; then
 		printf '\n!!! SKIP: %s is missing.\n' "$GBT"
 		printf '!!! UAX #29 conformance is NOT CHECKED on this run; 15 of the\n'
@@ -164,6 +168,38 @@ if [ -z "$PLANT" ]; then
 	say "ok - a planted golden-output mismatch turns the suite red"
 	say "ok - a planted test program exiting non-zero turns the suite red"
 	say "ok - a planted compile failure turns the suite red"
+fi
+
+# --- the skip subtraction, exercised instead of assumed ---------------------
+# "N passed" and "M skipped" below come out of the same grep, and the
+# subtraction between them had nothing behind it: this machine has the UCD, so
+# M is 0 on an ordinary run and deleting the subtraction changes no number
+# anybody sees.  The only configuration where the two differ is one with a
+# corpus missing, so run a child in exactly that configuration and require its
+# summary to add up: passed plus skipped must equal the "ok - " lines it
+# printed, and skipped must not be zero, or the child is agreeing about
+# nothing.  Measured: with `pass=$((pass - skip))` deleted, the child reports 7
+# passed, 0 failed, 1 skipped over 7 ok lines and this check is the only thing
+# that fires.
+if [ -z "$PLANT" ]; then
+	empty=$(mktemp -d) || exit 1
+	kid=$(VTPARSE_SELFTEST=skip VTPARSE_UCD="$empty" "$0" 2>&1)
+	rmdir "$empty"
+	kid_oks=$(printf '%s\n' "$kid" | grep -c '^ok - ')
+	kid_sum=$(printf '%s\n' "$kid" | grep '^[0-9][0-9]* passed,')
+	kid_pass=${kid_sum%% *}
+	kid_skip=$(printf '%s\n' "$kid_sum" | awk '{print $5}')
+	case $kid_skip in
+	''|*[!0-9]*) kid_skip=-1 ;;
+	esac
+	if [ "$kid_skip" -gt 0 ] && [ "$((kid_pass + kid_skip))" -eq "$kid_oks" ]; then
+		say "ok - a child with the UCD hidden adds up: $kid_pass passed +"\
+			"$kid_skip skipped = $kid_oks ok lines"
+	else
+		say "not ok - a child with the UCD hidden adds up:"\
+			"$kid_pass passed + $kid_skip skipped against"\
+			"$kid_oks ok lines"
+	fi
 fi
 
 pass=$(grep -c '^ok - ' "$OUT")

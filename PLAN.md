@@ -299,5 +299,16 @@ sanitizer can check and a reviewer cannot.
         that can lose their corpus announce it with an `ok - SKIP` line, so
         the announcement was being counted as a passing check.  With the UCD
         absent, 15 assertions went away and the total fell by 14.  Skips are
-        subtracted and printed on their own line now: `131 passed, 0 failed,
+        subtracted and printed on their own line now: `132 passed, 0 failed,
         1 skipped`, a fall of exactly 15.
+- [x] exercise the skip subtraction instead of assuming it
+      - why: the subtraction had no check behind it.  Both numbers come out
+        of the same grep over the same log, and this machine has the UCD, so
+        the skip count is 0 on every ordinary run and deleting the line
+        changes no number anyone sees.  The suite now runs one child with
+        `VTPARSE_UCD` pointed at an empty directory and requires its summary
+        to add up: passed plus skipped against the `ok - ` lines the child
+        printed, with skipped greater than zero so that it is not agreeing
+        about nothing.  With the subtraction deleted the child reports 7
+        passed, 0 failed, 1 skipped over 7 ok lines, and this is the only
+        check in the suite that fires.

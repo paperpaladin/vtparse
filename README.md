@@ -173,16 +173,17 @@ ok - 400kB of /dev/urandom through vtparse -u
 ok - a planted golden-output mismatch turns the suite red
 ok - a planted test program exiting non-zero turns the suite red
 ok - a planted compile failure turns the suite red
+ok - a child with the UCD hidden adds up: 6 passed + 1 skipped = 7 ok lines
 
-146 passed, 0 failed
+147 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 146 assertions under
+Also `make test-asan` (the same 147 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-15 of those 146 need `GraphemeBreakTest.txt`, which is not in this repository:
+15 of those 147 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `131 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `132 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 15, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -423,9 +424,22 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-146/0/0 here, and `131 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+147/0/0 here, and `132 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 15.  The number in
 front of the word "passed" is now only ever checks that ran.
+
+That subtraction then had nothing behind it.  Both numbers come out of the
+same grep over the same log, and on this machine the UCD is present, so the
+skip count is 0 and deleting `pass=$((pass - skip))` changes no number anyone
+sees.  The only configuration that can tell the two apart is one with a
+corpus missing, which is not the configuration the suite runs in.
+
+So the suite now runs one child in that configuration, with `VTPARSE_UCD`
+pointed at an empty directory, and requires the child's summary to add up:
+passed plus skipped must equal the `ok - ` lines the child printed, and
+skipped must not be zero.  Measured with the subtraction deleted: the child
+reports `7 passed, 0 failed, 1 skipped` over 7 `ok - ` lines, and this check
+is the only thing in the suite that fires.
 
 ### A diagnostic on stderr from a process that exits 0
 
@@ -537,8 +551,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     146 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    131 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     147 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    132 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -557,7 +571,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `143 passed, 0
+  one `ok - SKIP` line, so its three assertions become `144 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.
