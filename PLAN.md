@@ -312,3 +312,12 @@ sanitizer can check and a reviewer cannot.
         about nothing.  With the subtraction deleted the child reports 7
         passed, 0 failed, 1 skipped over 7 ok lines, and this is the only
         check in the suite that fires.
+- [x] compare the total against a literal instead of against itself
+      - why: the score is a `grep -c` over the suite's own log, so it counts
+        what arrived and cannot report what did not.  `EXPECT=147` is written
+        down in `t/run.sh` with the cost of each skip beside it (15 for the
+        UCD, 3 for a machine with no UTF-8 locale), the ones whose SKIP line
+        appeared are subtracted, and a total that does not come out exits 2.
+        That also puts the banner's "15 assertions are absent" under
+        arithmetic rather than leaving it as prose.  Measured with the corpus
+        oracle's `run` line deleted: 83 passed, 0 failed, exit 2.

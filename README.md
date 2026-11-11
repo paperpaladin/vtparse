@@ -441,6 +441,27 @@ skipped must not be zero.  Measured with the subtraction deleted: the child
 reports `7 passed, 0 failed, 1 skipped` over 7 `ok - ` lines, and this check
 is the only thing in the suite that fires.
 
+### The total is compared with a literal, not with itself
+
+Everything above this line is the suite reporting on itself, and the report
+is a `grep -c` over its own log.  A number produced that way cannot say that
+anything is missing: it counts what arrived.  `say()` dropping four lines
+printed "131 passed, 0 failed" and exited 0 for exactly that reason.
+
+So `t/run.sh` carries the count as a literal, `EXPECT=147`, with the cost of
+each skip beside it (15 for `GraphemeBreakTest.txt`, 3 for a machine with no
+UTF-8 locale) and subtracts the ones whose SKIP line actually appeared.  A
+run whose total does not come out exits 2, like the harness self-test and
+unlike a red suite, which exits 1.
+
+Two things fall out of it.  The "15 of the suite's assertions are absent" in
+the SKIP banner is now arithmetic that has to come out, rather than a
+sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
+reports 132, and 147 - 15 is how that is accepted.  And an oracle that stops
+running is loud instead of invisible.  Measured, with the line that runs the
+corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
+numbers.
+
 ### A diagnostic on stderr from a process that exits 0
 
 Two exit statuses were read and one stream was not.  `t/utf8_diff.py` ran

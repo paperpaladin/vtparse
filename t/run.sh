@@ -218,4 +218,34 @@ if [ "$skip" -gt 0 ]; then
 else
 	printf '\n%s passed, %s failed\n' "$pass" "$fail"
 fi
-[ "$fail" -eq 0 ]
+if [ "$fail" -ne 0 ]; then
+	exit 1
+fi
+
+# How many assertions this suite has, written down rather than taken from its
+# own output: a total the run computes about itself can only agree with
+# itself, which is how say() dropping four checks reported "131 passed, 0
+# failed" and exit 0.  The cost of each skip is a literal too, so the "15 of
+# the suite's assertions are absent" in the banner above is arithmetic that
+# has to come out rather than a sentence nothing checks.  All three move in
+# the commit that moves them, and so does README.md.
+EXPECT=147
+UCD_COSTS=15
+LOCALE_COSTS=3
+
+want=$EXPECT
+if grep -q '^ok - SKIP grapheme conformance' "$OUT"; then
+	want=$((want - UCD_COSTS))
+fi
+if grep -q '^ok - SKIP no UTF-8 locale' "$OUT"; then
+	want=$((want - LOCALE_COSTS))
+fi
+# Exit 2 for the same reason the harness self-test does: a red suite exits 1,
+# so a count that does not add up is distinguishable from a failure.  Skipped
+# in a plant child, which runs a handful of the checks on purpose.
+if [ -z "$PLANT" ] && [ "$pass" -ne "$want" ]; then
+	printf 'FATAL: %s assertions ran and this suite has %s.  A check went\n' \
+		"$pass" "$want" >&2
+	printf 'missing, or was added without moving EXPECT in t/run.sh.\n' >&2
+	exit 2
+fi
