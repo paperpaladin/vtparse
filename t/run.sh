@@ -170,6 +170,48 @@ if [ -z "$PLANT" ]; then
 	say "ok - a planted compile failure turns the suite red"
 fi
 
+# --- mutants of the parser itself -------------------------------------------
+# The three plants above are in what the harness reads, so the library carries
+# no test hook, and a mutation of vtparse.c is the stronger instrument: the
+# question oracle 1 exists to answer is whether a wrong parser turns it red.
+# Each mutant is a sed over a COPY of vtparse.c in a temporary directory, so
+# nothing in the tree is touched and there is no ifdef in the library to say
+# which build is the real one.
+#
+# A mutant that does not compile, or whose sed did not match, is reported as
+# such and not as a kill.  Those are different results, and counting a build
+# failure as a dead mutant is how a sweep comes to score 100% without running
+# anything.
+mutant() { # mutant <label> <sed expression>
+	m=$(mktemp -d) || return 1
+	sed "$2" vtparse.c > "$m/vtparse.c"
+	if cmp -s vtparse.c "$m/vtparse.c"; then
+		say "not ok - mutant [$1]: the sed matched nothing, so the"\
+			"mutation was never applied"
+	# shellcheck disable=SC2086
+	elif ! $CC $CFLAGS -I. -o "$m/table_test" t/table_test.c \
+			"$m/vtparse.c" > "$m/cc.log" 2>&1; then
+		say "not ok - mutant [$1]: did not compile, which proves"\
+			"nothing either way"
+	elif "$m/table_test" > "$m/out" 2>&1; then
+		say "not ok - mutant [$1] SURVIVED oracle 1"
+	else
+		say "ok - oracle 1 kills the mutant [$1]"
+	fi
+	rm -rf "$m"
+}
+
+if [ -z "$PLANT" ]; then
+	# One per part of oracle 1, because the three parts fail differently
+	# and a single mutant would leave two of them unmeasured.
+	mutant "ESC leads to GROUND instead of ESCAPE" \
+		's/GOTO(NONE, ESCAPE);/GOTO(NONE, GROUND);/'
+	mutant "unhook emits nothing" \
+		's/^	case VTPARSE_ACTION_UNHOOK:$/	case VTPARSE_ACTION_UNHOOK: break;/'
+	mutant "the 9999 parameter clamp is ten times too high" \
+		's/if (v > VTPARSE_PARAM_MAX) {/if (v > VTPARSE_PARAM_MAX * 10) {/'
+fi
+
 # --- the skip subtraction, exercised instead of assumed ---------------------
 # "N passed" and "M skipped" below come out of the same grep, and the
 # subtraction between them had nothing behind it: this machine has the UCD, so
@@ -229,7 +271,7 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=147
+EXPECT=150
 UCD_COSTS=15
 LOCALE_COSTS=3
 

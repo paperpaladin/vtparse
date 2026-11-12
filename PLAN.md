@@ -321,3 +321,15 @@ sanitizer can check and a reviewer cannot.
         That also puts the banner's "15 assertions are absent" under
         arithmetic rather than leaving it as prose.  Measured with the corpus
         oracle's `run` line deleted: 83 passed, 0 failed, exit 2.
+- [x] mutate the parser, not only the harness
+      - why: the three self-test plants are in what the harness reads, so
+        the library carries no test hook and the stronger question went
+        unasked inside the suite: does a wrong parser turn oracle 1 red?
+        `mutant()` seds a copy of `vtparse.c` into a temporary directory,
+        builds `t/table_test` against the copy, and requires the build to
+        succeed and the test to fail.  Three mutants, one per part of oracle
+        1 (transition, callback sequence, effect on the sequence state), all
+        three killed.  A sed that matched nothing and a mutant that does not
+        compile are reported as themselves rather than as kills, both
+        watched; a mutant that edits a word in a comment is reported as a
+        survivor, which is the right answer and is what separates the two.
