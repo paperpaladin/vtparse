@@ -32,6 +32,12 @@
 #define MAXCP   64
 #define MAXRULE 32
 
+/* What GraphemeBreakTest.txt at 18.0.0 holds, as floors.  See the OK()s that
+ * use them for why a count that comes out of the file cannot stand in for
+ * them. */
+#define CORPUS_CASES      853
+#define CORPUS_BOUNDARIES 2208
+
 static const char *DEFAULT_PATH =
 	"/run/host/usr/share/unicode/ucd/auxiliary/GraphemeBreakTest.txt";
 
@@ -249,6 +255,22 @@ static int conformance(const char *path)
 	OK(t.cases > 0 && t.pass == t.cases,
 	   "GraphemeBreakTest.txt: %ld/%ld cases, %ld/%ld boundaries",
 	   t.pass, t.cases, decided - wrong, decided);
+
+	/* The line above is the file against itself: t.pass == t.cases holds
+	 * for 853 cases and for 11 of them, and the per-rule list below only
+	 * defends the rules someone thought to name.  Measured on a corpus
+	 * filtered down to the first case touching each of those eleven
+	 * rules: "11/11 cases, 30/30 boundaries", 0 failed, 1.3% of the file
+	 * and a clean run.  So the size is written down here.
+	 *
+	 * A floor rather than an equality, because the UCD is a host mount
+	 * and a later version adds cases; the measured number is printed
+	 * beside it either way, so a corpus that grows says so and one that
+	 * shrinks fails. */
+	OK(t.cases >= CORPUS_CASES, "the corpus holds its %d cases or more"
+	   " (%ld)", CORPUS_CASES, t.cases);
+	OK(decided >= CORPUS_BOUNDARIES, "the corpus decided its %d boundaries"
+	   " or more (%ld)", CORPUS_BOUNDARIES, decided);
 
 	/* The rules that are not exercised by ASCII.  Naming them here means
 	 * a corpus that stopped covering one of them fails rather than

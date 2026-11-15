@@ -333,3 +333,14 @@ sanitizer can check and a reviewer cannot.
         compile are reported as themselves rather than as kills, both
         watched; a mutant that edits a word in a comment is reported as a
         survivor, which is the right answer and is what separates the two.
+- [x] pin the size of the grapheme corpus, not only its pass rate
+      - why: `t.pass == t.cases` is the file compared with itself and holds
+        for 853 cases and for 11 of them, and the eleven per-rule
+        assertions only defend the rules someone thought to name.  Measured
+        on a corpus filtered to the first case touching each of those
+        eleven: `11/11 cases, 30/30 boundaries`, 0 failed, 1.3% of the file
+        and a clean run.  853 cases and 2208 decisions are floors in
+        `t/grapheme_test.c` now, printed beside the measured value, so a
+        later UCD may grow them and a truncated one fails.  A head-truncated
+        corpus was already caught by the per-rule list (8 of 11 red at 114
+        cases); the filtered one was not caught by anything.
