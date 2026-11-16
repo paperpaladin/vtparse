@@ -89,7 +89,9 @@ ok - UTF-8 invalid byte becomes U+FFFD
 ok - UTF-8 escape sequence still parses
 ok - UTF-8 truncated char followed by ESC
 ok - 8-bit mode treats UTF-8 bytes as two GR graphics
-ok - vtparse_push_byte matches vtparse_push on all 52 cases
+ok - the CLI golden input, expected by hand
+ok - the corpus holds its 53 cases (found 53)
+ok - vtparse_push_byte matches vtparse_push on all 53 cases
 ok - width 'a' == 1
 ok - width U+0301 combining acute == 0
 ok - width U+65E5 CJK == 2
@@ -179,15 +181,15 @@ ok - oracle 1 kills the mutant [unhook emits nothing]
 ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - a child with the UCD hidden adds up: 6 passed + 1 skipped = 7 ok lines
 
-153 passed, 0 failed
+154 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 153 assertions under
+Also `make test-asan` (the same 154 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-17 of those 153 need `GraphemeBreakTest.txt`, which is not in this repository:
+17 of those 154 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `136 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `137 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 17, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -329,7 +331,7 @@ the entire BMP in `en_US.UTF-8`.  Agreement is **65437/65536 = 99.8489%**.  The
 are version skew and 8 are a real difference of opinion about
 U+3248..U+324F.
 
-4. A corpus of sequences real programs emit.  `t/corpus_test.c`: 52 cases,
+4. A corpus of sequences real programs emit.  `t/corpus_test.c`: 53 cases,
 each asserting an exact event stream including the per-byte `PUT`/`OSC_PUT`
 counts, and each replayed a second time one byte at a time to prove the chunking
 does not matter.
@@ -430,7 +432,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-153/0/0 here, and `136 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+154/0/0 here, and `137 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 17.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -454,7 +456,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=153`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=154`, with the cost of
 each skip beside it (17 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -463,7 +465,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "15 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 136, and 153 - 17 is how that is accepted.  And an oracle that stops
+reports 137, and 154 - 17 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -625,14 +627,51 @@ library, so it cannot depend on the locale, and `wcwidth()` must.  The BMP
 width total is 99,463 in `en_US.UTF-8` and 99,463 in `C`; under the mutation
 it is 99,327 and -65,345.
 
+### Where else the subject stands on both sides
+
+That is one instance of a shape worth sweeping for rather than meeting
+twice, so every comparison in the suite was read for what is on each side of
+it:
+
+```
+oracle 1  the published table, transcribed in t/table_test.c, against
+          vtparse.c.  Different file, different shape, written from the
+          diagram.  Not the subject.
+oracle 2  vtwidth() against glibc wcwidth(3).  The instance above, now
+          with a check that vtwidth() cannot be reading the locale.
+oracle 3  t/utf8_dump against CPython's codec, in another process.  The
+          generated sequences are plain bytes and neither side chooses
+          them; both denominators are pinned literals.
+oracle 4  t/corpus_test.c's expectations, written by hand.
+oracle 5  GraphemeBreakTest.txt, written by the Unicode Consortium.
+golden    t/cli.expected, which this program wrote.
+```
+
+The last row is the real one.  `t/cli.expected` is the only file in the
+suite produced by the subject, so what the golden comparison says about
+events, it is also saying about itself; a parser that reported the wrong
+events would have written a golden file saying so.
+
+What it uniquely checks is the CLI's formatting, which has no oracle and is
+not going to get one.  The events in it now do: the same byte string is a
+case in `t/corpus_test.c` with the event stream derived from the published
+table by hand, written out before reading the golden file.  The two agree,
+down to the five `OSC_PUT`s and the four `PUT`s.
+
+Two internal-consistency checks are left, both deliberate and both named as
+such where they live: `vtwidth_cluster()` of a single code point against
+`vtwidth()` (the cluster width convention has no external oracle, and this
+is the one part of it that inherits one), and `vtparse_push_byte()` against
+`vtparse_push()` over all 53 corpus cases.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     153 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    136 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     154 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    137 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -651,7 +690,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `150 passed, 0
+  one `ok - SKIP` line, so its three assertions become `151 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

@@ -214,6 +214,17 @@ static const struct tcase cases[] = {
 /* Without UTF-8 mode the two bytes of U+00E9 are just two GR graphics. */
 {"8-bit mode treats UTF-8 bytes as two GR graphics", "\303\251", 0,
 	"p:00C3 p:00A9 @GROUND"},
+/* The bytes t/run.sh pipes through the CLI, with the event stream derived by
+ * hand from the published table rather than from a run.  t/cli.expected is
+ * the only file in this suite that the subject wrote, so everything the
+ * golden comparison says about events it is also saying about itself; what
+ * the golden file uniquely checks is main.c's formatting, which has no
+ * oracle.  The expectation below was written out before reading that file
+ * and the two agree, down to the five OSC_PUTs and the four PUTs. */
+{"the CLI golden input, expected by hand",
+	"\033[1;31mhi\033]0;win\033\\\343\201\202\033P+q544e\033\\\n", 1,
+	"C:m[1;31] p:0068 p:0069 O{ }O/5=0;win E:\\ p:3042 H:+q[]"
+	" U/4=544e E:\\ x:0A @GROUND"},
 {NULL, NULL, 0, NULL}
 };
 
@@ -258,7 +269,7 @@ int main(void)
 {
 	const struct tcase *c;
 	int bytewise_ok = 0, ncases = 0;
-#define CORPUS_CASES 52
+#define CORPUS_CASES 53
 
 	for (c = cases; c->name; c++) {
 		char whole[sizeof(out)];
@@ -278,9 +289,9 @@ int main(void)
 			       c->name, whole + 1, out + 1);
 	}
 	/* The count is pinned, not just printed. `bytewise_ok == ncases` holds
-	 * for 52 cases and equally for none: replacing the cases[] table with
+	 * for 53 cases and equally for none: replacing the cases[] table with
 	 * a single {NULL} terminator gave "ok - vtparse_push_byte matches
-	 * vtparse_push on all 0 cases" and 46 passed, 0 failed. 52 is what the
+	 * vtparse_push on all 0 cases" and 46 passed, 0 failed. 53 is what the
 	 * table holds; it moves when a case is added, in the same commit. */
 	OK(ncases == CORPUS_CASES, "the corpus holds its %d cases (found %d)",
 	   CORPUS_CASES, ncases);

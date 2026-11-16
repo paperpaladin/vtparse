@@ -355,3 +355,16 @@ sanitizer can check and a reviewer cannot.
         self-test exiting 2, for the wrong reason: its golden plant also
         agrees with /dev/null once the stream is empty, so what it reported
         was that the harness could not be trusted.
+- [x] sweep for the subject standing on both sides of a comparison
+      - why: the width oracle had that defect once, so the question is
+        whether anything else here does.  Read every comparison in the
+        suite: oracles 1, 3, 4 and 5 all have something else on the far
+        side (a transcription of the diagram, CPython in another process,
+        hand-written expectations, the Consortium's own file), and oracle 2
+        is the known instance with its locale check.  The one left is
+        `t/cli.expected`, which this program wrote: the golden comparison
+        is partly about itself.  Its formatting has no oracle and will not
+        get one, but its events now do, as a corpus case over the same byte
+        string with the stream derived from the published table by hand
+        before the golden file was read.  They agree.  Two internal
+        consistency checks remain on purpose and say so where they live.
