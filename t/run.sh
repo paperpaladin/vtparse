@@ -127,6 +127,25 @@ if [ "$cli_rc" -eq 0 ]; then
 else
 	say "not ok - vtparse exited $cli_rc on the golden input"
 fi
+# diff agrees when both of its files are empty, and both can be: one is
+# whatever the CLI wrote and the other is a file in the tree.  Measured, with
+# the golden file emptied and ./vtparse replaced by a program that prints
+# nothing: "ok - CLI event stream matches t/cli.expected" and "ok - vtparse
+# exited 0 on the golden input", a clean pass over nothing.  That tree did
+# not pass: the self-test below exited 2, because its golden plant agrees
+# with /dev/null once the stream is empty as well, so the only thing said was
+# that the harness could not be trusted.  Which is true and is not the
+# defect.  The length is a literal for the same reason the suite's total
+# is: printed from the file it is checking, it would agree with any file.
+GOLDEN_LINES=21
+got_lines=$(wc -l < ./t/cli.got)
+if [ "$got_lines" -eq "$GOLDEN_LINES" ]; then
+	say "ok - the golden stream is $GOLDEN_LINES lines of events, not an"\
+		"empty file matching an empty file"
+else
+	say "not ok - the golden stream is $got_lines lines, not the"\
+		"$GOLDEN_LINES this suite expects"
+fi
 
 # --- it must survive hostile input -----------------------------------------
 # The whole point of a non-allocating parser is that untrusted bytes cannot
@@ -271,7 +290,7 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=152
+EXPECT=153
 UCD_COSTS=17
 LOCALE_COSTS=3
 

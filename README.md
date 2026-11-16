@@ -166,6 +166,7 @@ ok - a one code point cluster has length 1, all 1114112 of them (0 did not)
 --- CLI event stream
 ok - CLI event stream matches t/cli.expected
 ok - vtparse exited 0 on the golden input
+ok - the golden stream is 21 lines of events, not an empty file matching an empty file
 
 --- random input smoke test
 ok - 400kB of /dev/urandom through vtparse (8-bit)
@@ -178,15 +179,15 @@ ok - oracle 1 kills the mutant [unhook emits nothing]
 ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - a child with the UCD hidden adds up: 6 passed + 1 skipped = 7 ok lines
 
-152 passed, 0 failed
+153 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 152 assertions under
+Also `make test-asan` (the same 153 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-17 of those 152 need `GraphemeBreakTest.txt`, which is not in this repository:
+17 of those 153 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `135 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `136 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 17, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -429,7 +430,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-152/0/0 here, and `135 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+153/0/0 here, and `136 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 17.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -453,7 +454,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=152`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=153`, with the cost of
 each skip beside it (17 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -462,7 +463,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "15 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 135, and 152 - 17 is how that is accepted.  And an oracle that stops
+reports 136, and 153 - 17 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -575,6 +576,35 @@ not ok - mutant [a pattern that is not there]: the sed matched nothing
 not ok - mutant [will not compile]: did not compile, which proves nothing
 ```
 
+### Two empty files compare clean
+
+The CLI golden check is a `diff` between what `./vtparse` wrote and
+`t/cli.expected`, and `diff` agrees when both of its files are empty.  Both
+can be: one is whatever the CLI wrote into `t/cli.got`, the other is a file
+in the tree.
+
+Measured, with the golden file emptied and `./vtparse` replaced by a program
+that prints nothing:
+
+```
+ok - CLI event stream matches t/cli.expected
+ok - vtparse exited 0 on the golden input
+```
+
+A clean pass over nothing, on both of the assertions that exist to check the
+event stream.  That tree did not get committed, because the harness
+self-test exited 2: its `golden` plant points the comparison at `/dev/null`,
+which an empty stream also matches, so the child came back green and the
+parent said the harness could not be trusted.  True, and not the defect.
+
+The stream's length is now a literal beside the comparison, 21 lines, for
+the same reason the suite's total is one: a count printed from the file it is
+checking agrees with any file, which is how `cc` scored five passes on a
+header that preprocessed to nothing while printing "(preprocesses, 0 lines)"
+in the name of each.  On the tree above the new line reads `not ok - the
+golden stream is 0 lines, not the 21 this suite expects`, and the self-test
+no longer has to be the thing that notices.
+
 ### A differential oracle cannot see its subject become its oracle
 
 `t/width_diff.c` compares `vtwidth()` with glibc's `wcwidth(3)`.  With
@@ -601,8 +631,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     152 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    135 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     153 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    136 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -621,7 +651,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `149 passed, 0
+  one `ok - SKIP` line, so its three assertions become `150 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

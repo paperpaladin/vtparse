@@ -344,3 +344,14 @@ sanitizer can check and a reviewer cannot.
         later UCD may grow them and a truncated one fails.  A head-truncated
         corpus was already caught by the per-rule list (8 of 11 red at 114
         cases); the filtered one was not caught by anything.
+- [x] require the golden event stream to be non-empty, by its length
+      - why: the CLI check is a `diff`, and `diff` agrees when both files
+        are empty.  Both can be: one is whatever `./vtparse` wrote, the
+        other is a file in the tree.  Measured with the golden file emptied
+        and the CLI replaced by a program that prints nothing: both
+        assertions passed, a clean run over no events.  The length is a
+        literal (21 lines) rather than a count taken from the file, which
+        would agree with any file.  The tree was caught by the harness
+        self-test exiting 2, for the wrong reason: its golden plant also
+        agrees with /dev/null once the stream is empty, so what it reported
+        was that the harness could not be trusted.
