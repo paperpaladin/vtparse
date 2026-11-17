@@ -32,7 +32,18 @@ int main(void)
 		loc = setlocale(LC_ALL, "C.UTF-8");
 	if (!loc) {
 		/* No UTF-8 locale means wcwidth() only knows about ASCII, so
-		 * the comparison would be meaningless rather than failing. */
+		 * the comparison would be meaningless rather than failing.
+		 *
+		 * Overwrite the range list on the way out rather than leaving
+		 * the last run's numbers in the tree: README.md quotes that
+		 * file, and a reader cannot tell a current range list from one
+		 * a skipped run left behind. */
+		f = fopen("t/width_diff.out", "w");
+		if (f) {
+			fprintf(f, "SKIPPED: no UTF-8 locale, nothing was"
+				" compared\n");
+			fclose(f);
+		}
 		printf("ok - SKIP no UTF-8 locale available for wcwidth(3)\n");
 		return 0;
 	}

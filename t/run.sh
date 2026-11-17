@@ -17,7 +17,11 @@ PLANT=${VTPARSE_SELFTEST:-}
 CC=${CC:-gcc}
 CFLAGS=${CFLAGS:--std=c11 -Wall -Wextra -Wpedantic -O2 -g}
 OUT=$(mktemp)
-trap 'rm -f "$OUT"' EXIT
+# Written once, at the start, and never touched again, so that anything this
+# run is supposed to have produced can be compared against it.  $OUT cannot
+# serve: say() appends to it all the way through.
+STAMP=$(mktemp)
+trap 'rm -f "$OUT" "$STAMP"' EXIT
 
 say() { printf '%s\n' "$*" | tee -a "$OUT"; }
 run() { # run <label> <command...>
@@ -86,6 +90,20 @@ elif [ -z "$PLANT" ]; then
 	run "oracle 4: real escape sequence corpus" ./t/corpus_test
 	run "oracle 2: width vs libc wcwidth(3) over the BMP" ./t/width_diff
 	run "oracle 3: UTF-8 decode vs CPython" python3 t/utf8_diff.py ./t/utf8_dump
+	# t/width_diff.out is the range list README.md quotes, and the one file
+	# in the tree a reader takes figures out of.  No check reads it back,
+	# so a run that did not write it leaves the last run's numbers sitting
+	# there looking current -- which is the stale fixture zstdf found, where
+	# two files a builder had stopped writing were still being read off
+	# disk and the gate for it compared two runs of the same stale file.
+	# Require the one in the tree to have been written by THIS run.
+	if [ -f ./t/width_diff.out ] && [ ./t/width_diff.out -nt "$STAMP" ]; then
+		say "ok - the range list README.md quotes was written by this"\
+			"run of oracle 2"
+	else
+		say "not ok - t/width_diff.out is missing or older than this"\
+			"run, so README.md is quoting a file nothing wrote"
+	fi
 fi
 
 # The UCD is not in this repository; on this machine it is a flatpak host
@@ -290,7 +308,7 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=154
+EXPECT=155
 UCD_COSTS=17
 LOCALE_COSTS=3
 

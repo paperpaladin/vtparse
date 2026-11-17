@@ -181,15 +181,15 @@ ok - oracle 1 kills the mutant [unhook emits nothing]
 ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - a child with the UCD hidden adds up: 6 passed + 1 skipped = 7 ok lines
 
-154 passed, 0 failed
+155 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 154 assertions under
+Also `make test-asan` (the same 155 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-17 of those 154 need `GraphemeBreakTest.txt`, which is not in this repository:
+17 of those 155 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `137 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `138 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 17, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -432,7 +432,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-154/0/0 here, and `137 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+155/0/0 here, and `138 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 17.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -456,7 +456,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=154`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=155`, with the cost of
 each skip beside it (17 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -465,7 +465,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "15 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 137, and 154 - 17 is how that is accepted.  And an oracle that stops
+reports 138, and 155 - 17 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -627,6 +627,32 @@ library, so it cannot depend on the locale, and `wcwidth()` must.  The BMP
 width total is 99,463 in `en_US.UTF-8` and 99,463 in `C`; under the mutation
 it is 99,327 and -65,345.
 
+### A file nothing wrote this run
+
+`t/width_diff.out` is the range list under Status, written by oracle 2 so
+that the figures in this README do not have to be retyped from a terminal.
+No check reads it back, which is what makes it the one file here that can go
+stale without anything noticing: a run where oracle 2 does not write it
+leaves the previous run's numbers in the tree, looking current.  That is
+`zstdf`'s pair of files a builder had stopped writing but a sweep still read
+off disk, where the gate for exactly that compared two runs of the same
+stale file.
+
+Two halves to it.  `t/width_diff.c`'s skip path now overwrites the file with
+one line saying nothing was compared, instead of returning and leaving the
+old one.  And `t/run.sh` requires the file in the tree to be newer than a
+stamp it writes at the start of the run.
+
+Measured, with oracle 2 replaced by a stub that prints one `ok` line and the
+previous run's range list left in place: `152 passed, 1 failed`, and the new
+check is the only thing that fires.
+
+Nothing else in the suite reads a fixture off disk.  The corpora are either
+generated in the process that uses them or read from the UCD mount, which
+announces its absence; `t/cli.got` is truncated by the redirect that writes
+it; and every test program is compiled from the `.c` under test on every
+run, so there is no stale binary to score either.
+
 ### Where else the subject stands on both sides
 
 That is one instance of a shape worth sweeping for rather than meeting
@@ -670,8 +696,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     154 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    137 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     155 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    138 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -690,7 +716,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `151 passed, 0
+  one `ok - SKIP` line, so its three assertions become `152 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

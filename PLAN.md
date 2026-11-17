@@ -368,3 +368,15 @@ sanitizer can check and a reviewer cannot.
         string with the stream derived from the published table by hand
         before the golden file was read.  They agree.  Two internal
         consistency checks remain on purpose and say so where they live.
+- [x] a fixture nothing wrote this run
+      - why: `t/width_diff.out` is the range list README.md quotes, no check
+        reads it back, and a run where oracle 2 does not write it leaves the
+        previous run's numbers in the tree looking current.  `t/width_diff.c`
+        now overwrites it on the skip path, and `t/run.sh` requires the file
+        to be newer than a stamp written at the start of the run.  Measured
+        with oracle 2 replaced by a stub printing one ok line and the old
+        range list left in place: 152 passed, 1 failed, nothing else firing.
+        Nothing else here reads a fixture off disk: the corpora are generated
+        in process or read from the UCD mount, `t/cli.got` is truncated by
+        the redirect that writes it, and every test program is compiled from
+        the `.c` under test on every run.
