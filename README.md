@@ -101,7 +101,7 @@ ok - width U+001B ESC == -1
 ok - width U+200B zero width space == 0
 ok - width U+1160 hangul jamo medial == 0
 ok - width above U+10FFFF == -1
-ok - vtparse struct is 664 bytes, no heap needed
+ok - vtparse struct is 672 bytes, no heap needed
 
 --- oracle 2: width vs libc wcwidth(3) over the BMP
 # locale=en_US.UTF-8, vtparse table Unicode 18.0.0
@@ -170,6 +170,10 @@ ok - CLI event stream matches t/cli.expected
 ok - vtparse exited 0 on the golden input
 ok - the golden stream is 21 lines of events, not an empty file matching an empty file
 
+--- OSC terminator, with the bytes from terminfo
+ok - terminfo's tsl + fsl closes an OSC with p.osc_bel set
+ok - the same bytes leave the default parser in OSC_STRING, as the table says
+
 --- random input smoke test
 ok - 400kB of /dev/urandom through vtparse (8-bit)
 ok - 400kB of /dev/urandom through vtparse -u
@@ -179,17 +183,17 @@ ok - a planted compile failure turns the suite red
 ok - oracle 1 kills the mutant [ESC leads to GROUND instead of ESCAPE]
 ok - oracle 1 kills the mutant [unhook emits nothing]
 ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
-ok - a child with the UCD hidden adds up: 6 passed + 1 skipped = 7 ok lines
+ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-155 passed, 0 failed
+158 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 155 assertions under
+Also `make test-asan` (the same 158 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-17 of those 155 need `GraphemeBreakTest.txt`, which is not in this repository:
+17 of those 158 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `138 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `141 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 17, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -377,6 +381,9 @@ Square linker with no consonant before it.  This one was written against the
 18.0 text; the version matters and the conformance file is what proves which
 version you have.
 
+6. ncurses' terminal database, for the one thing the published table cannot
+be asked about.  See "A departure with an outside authority" below.
+
 Supporting, not oracles: `make test-asan` and `make test-valgrind` over 400kB of
 `/dev/urandom` in both parser modes.  The no-allocation claim is the kind of
 thing a sanitizer can check and a reviewer cannot.  For the grapheme code it is
@@ -432,7 +439,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-155/0/0 here, and `138 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+158/0/0 here, and `141 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 17.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -446,7 +453,7 @@ So the suite now runs one child in that configuration, with `VTPARSE_UCD`
 pointed at an empty directory, and requires the child's summary to add up:
 passed plus skipped must equal the `ok - ` lines the child printed, and
 skipped must not be zero.  Measured with the subtraction deleted: the child
-reports `7 passed, 0 failed, 1 skipped` over 7 `ok - ` lines, and this check
+reports `8 passed, 0 failed, 1 skipped` over 8 `ok - ` lines, and this check
 is the only thing in the suite that fires.
 
 ### The total is compared with a literal, not with itself
@@ -456,16 +463,16 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=155`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=158`, with the cost of
 each skip beside it (17 for `GraphemeBreakTest.txt`, 3 for a machine with no
-UTF-8 locale) and subtracts the ones whose SKIP line actually appeared.  A
+UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
 unlike a red suite, which exits 1.
 
 Two things fall out of it.  The "15 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 138, and 155 - 17 is how that is accepted.  And an oracle that stops
+reports 141, and 158 - 17 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -627,6 +634,35 @@ library, so it cannot depend on the locale, and `wcwidth()` must.  The BMP
 width total is 99,463 in `en_US.UTF-8` and 99,463 in `C`; under the mutation
 it is 99,327 and -65,345.
 
+### A departure with an outside authority
+
+`OSC 0 ; title BEL` is how every shell prompt on this machine sets the window
+title, and the published table ignores C0 controls inside OSC_STRING, so the
+strict parser sits in that state forever.  The mode that fixes it cannot be
+checked against the table, because departing from the table is what it does.
+
+ncurses' terminal database can be asked instead.  The `tmux` entry carries
+`tsl=\E]0;` and `fsl=^G`: the string that starts a title is an OSC, and the
+string that ends it is BEL.  `tput` emits those bytes, so the suite feeds the
+parser a byte sequence ncurses wrote and requires `p.osc_bel = 1` to close
+the string on it, and the default parser to stay inside the string.  Where
+`tput` cannot produce the pair, that is an `ok - SKIP` line costing 2
+assertions, counted like the other two.
+
+How big the departure is, `t/table_test.c` answers.  It drives all 3584 cells
+twice, with the flag clear and set, and requires exactly one cell to change
+state or callbacks: `(OSC_STRING, 07)`.  Three plants, each in `step()`:
+
+```
+the branch removed            census 0 of 3584 changed; terminfo check red
+the flag ignored              census 0 changed; 3583/3584 transitions; 7 red
+the state test removed        census 14 changed, 13 outside the cell
+```
+
+The flag lives in `step()` rather than in `vtparse_lookup()`, which stays the
+published table and nothing else, so oracle 1 keeps reading the machine the
+table describes.
+
 ### A file nothing wrote this run
 
 `t/width_diff.out` is the range list under Status, written by oracle 2 so
@@ -696,8 +732,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     155 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    138 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     158 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    141 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -716,7 +752,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `152 passed, 0
+  one `ok - SKIP` line, so its three assertions become `155 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.
@@ -734,10 +770,13 @@ What does come from the machine:
   ECMA-48 colon form of 24-bit colour, which every modern terminal accepts,
   produces no event at all.  The semicolon form works.  This is the single worst
   divergence from reality in the library, and it is faithful to the table.
-- BEL does not terminate an OSC.  `OSC 0 ; title BEL`, which is how
-  essentially every shell prompt sets the window title, leaves the parser in
-  OSC_STRING forever, because the table says C0 controls are ignored there.  Only
-  `ESC \` and `0x9C` close an OSC.  Fix is an opt-in flag; see PLAN.md.
+- BEL does not terminate an OSC unless you ask for it.  `OSC 0 ; title BEL`,
+  which is how essentially every shell prompt sets the window title, leaves
+  the default parser in OSC_STRING forever, because the table says C0
+  controls are ignored there, and only `ESC \` and `0x9C` close an OSC.
+  Setting `p.osc_bel = 1` after `vtparse_init()` changes that one cell, and
+  the CLI takes `-b` for it.  Off by default, because the published table is
+  what the oracle reads; see "A departure with an outside authority".
 - `ESC \` is reported twice over.  Closing a string with `ESC \` produces
   `OSC_END` (or `UNHOOK`) and *then* `ESC_DISPATCH '\'`, because the ESC is an
   "anywhere" transition that exits the string state and the `\` then dispatches
@@ -863,7 +902,7 @@ a parser.  The engine around it is twenty lines: look up the cell, and if it is 
 transition run the old state's exit action, the cell's action, then the new
 state's entry action, in that order, because that is the order the spec gives.
 
-Everything lives in the `vtparse` struct: 664 bytes, stack-allocatable, no
+Everything lives in the `vtparse` struct: 672 bytes, stack-allocatable, no
 pointers to anything it does not own except the user's callback and cookie.  The
 parameter limit (16), the value clamp (9999), the intermediate count (2) and the
 payload buffer (512) exist because the struct has to have a fixed size; three of

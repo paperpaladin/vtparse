@@ -165,6 +165,43 @@ else
 		"$GOLDEN_LINES this suite expects"
 fi
 
+# --- where the OSC terminator comes from ------------------------------------
+# The opt-in BEL mode is a departure from the published table, so the table
+# cannot say whether it is the right departure.  ncurses' terminal database
+# can: the `tmux` entry carries tsl=\E]0; and fsl=^G, which is to say that the
+# string that starts a title is an OSC and the string that ends it is BEL.
+# `tput` emits those bytes, so the input below is written by ncurses and the
+# only thing this repository contributes is the parser reading it.
+if [ -z "$PLANT" ]; then
+	printf '\n--- OSC terminator, with the bytes from terminfo\n'
+	osc_in=$({ TERM=tmux tput tsl; printf 'win'; TERM=tmux tput fsl; } \
+		2>/dev/null)
+	if [ -z "$osc_in" ]; then
+		say "ok - SKIP no terminfo tsl/fsl pair: tput could not emit"\
+			"the tmux entry's title strings, so 2 assertions"\
+			"about the BEL terminator are absent"
+	else
+		if printf '%s' "$osc_in" | ./vtparse -b \
+				| grep -q 'OSC_END payload="0;win"'; then
+			say "ok - terminfo's tsl + fsl closes an OSC with"\
+				"p.osc_bel set"
+		else
+			say "not ok - terminfo's tsl + fsl did not close an OSC"\
+				"with p.osc_bel set"
+		fi
+		# And the default is still the published machine: the same
+		# bytes leave the parser inside the string.
+		if printf '%s' "$osc_in" | ./vtparse \
+				| grep -q 'EOF state=OSC_STRING'; then
+			say "ok - the same bytes leave the default parser in"\
+				"OSC_STRING, as the table says"
+		else
+			say "not ok - the same bytes did not leave the default"\
+				"parser in OSC_STRING"
+		fi
+	fi
+fi
+
 # --- it must survive hostile input -----------------------------------------
 # The whole point of a non-allocating parser is that untrusted bytes cannot
 # make it misbehave; under `make test-asan` this is where that gets proved.
@@ -308,9 +345,10 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=155
+EXPECT=158
 UCD_COSTS=17
 LOCALE_COSTS=3
+TERMINFO_COSTS=2
 
 want=$EXPECT
 if grep -q '^ok - SKIP grapheme conformance' "$OUT"; then
@@ -318,6 +356,9 @@ if grep -q '^ok - SKIP grapheme conformance' "$OUT"; then
 fi
 if grep -q '^ok - SKIP no UTF-8 locale' "$OUT"; then
 	want=$((want - LOCALE_COSTS))
+fi
+if grep -q '^ok - SKIP no terminfo tsl/fsl' "$OUT"; then
+	want=$((want - TERMINFO_COSTS))
 fi
 # Exit 2 for the same reason the harness self-test does: a red suite exits 1,
 # so a count that does not add up is distinguishable from a failure.  Skipped

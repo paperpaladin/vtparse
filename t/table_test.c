@@ -256,6 +256,25 @@ static void rec(vtparse *p, vtparse_action a, uint32_t ch)
 		seen[nseen++] = a;
 }
 
+/* Drive the prefix for st and then b, and report where that left the parser
+ * and what reached the callback.  Used by the osc_bel census at the end of
+ * main(); the main loop is spelled out inline because it compares more. */
+static vtparse_state drive(int st, int b, int osc_bel, vtparse_action *acts,
+			   int *nacts)
+{
+	vtparse p;
+
+	vtparse_init(&p, rec, NULL, 0);
+	vtparse_push(&p, (const unsigned char *)prefix[st],
+		     strlen(prefix[st]));
+	p.osc_bel = osc_bel;
+	nseen = 0;
+	vtparse_push_byte(&p, (unsigned char)b);
+	memcpy(acts, seen, sizeof seen);
+	*nacts = nseen;
+	return p.state;
+}
+
 /* Exactly the actions the library reports to the callback.  clear, collect
  * and param are bookkeeping and never reach it. */
 static int is_visible(vtparse_action a)
@@ -630,6 +649,42 @@ int main(void)
 	}
 	OK(census_sum == pairs, "the census accounts for every cell: %d of %d"
 	   " (a name listed twice would not)", census_sum, pairs);
+
+	/* The opt-in BEL mode is the library's one deliberate departure from
+	 * the published table, so what this oracle can say about it is how
+	 * large the departure is.  Drive every cell twice, with p.osc_bel
+	 * clear and set, and count the cells where the state the parser lands
+	 * in or the callbacks it emits differ.  Exactly one may: OSC_STRING
+	 * plus 07.  Without this the flag could quietly move anything,
+	 * because every other check here runs with it clear. */
+	{
+		int changed = 0, elsewhere = 0;
+
+		for (st = 0; st < VTPARSE_NSTATES; st++) {
+			for (b = 0; b < 256; b++) {
+				vtparse_action a0[8], a1[8];
+				int n0, n1;
+				vtparse_state s0, s1;
+
+				s0 = drive(st, b, 0, a0, &n0);
+				s1 = drive(st, b, 1, a1, &n1);
+				if (s0 == s1 && n0 == n1 &&
+				    !memcmp(a0, a1, (size_t)n0 * sizeof a0[0]))
+					continue;
+				changed++;
+				if (st == S(OSC_STRING) && b == 0x07)
+					continue;
+				elsewhere++;
+				printf("# osc_bel changed %s + %02X: %s to %s\n",
+				       vtparse_state_name(st), b,
+				       vtparse_state_name(s0),
+				       vtparse_state_name(s1));
+			}
+		}
+		OK(changed == 1 && elsewhere == 0, "p.osc_bel changes %d of the"
+		   " %d cells, %d of them outside (OSC_STRING, 07)", changed,
+		   pairs, elsewhere);
+	}
 
 	for (i = 0; i < NBOXCENSUS; i++)
 		OK(boxhist[boxcensus[i].a] == boxcensus[i].cells,

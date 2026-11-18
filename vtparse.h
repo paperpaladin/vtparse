@@ -140,6 +140,15 @@ struct vtparse {
 	 * machine, which is what the transition-table oracle tests). */
 	int utf8;
 	vtutf8 u8;		/* decoder state, only touched in UTF-8 mode */
+
+	/* Opt-in: BEL (0x07) closes an OSC string, which is how xterm has
+	 * always done it and how every shell prompt sets a window title.  Set
+	 * it after vtparse_init() if you want it; it is off by default
+	 * because the published table says a C0 control inside OSC_STRING is
+	 * ignored, and that is the table the oracle checks.  It changes
+	 * exactly one of the 3584 cells, which t/table_test.c counts.  BEL
+	 * anywhere else, including inside a DCS payload, is untouched. */
+	int osc_bel;
 };
 
 /* Init.  utf8 != 0 routes ground-state bytes >= 0x80 through the UTF-8 decoder

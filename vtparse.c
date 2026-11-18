@@ -389,6 +389,18 @@ static void step(vtparse *p, unsigned char b)
 	vtparse_state next;
 	int trans;
 
+	/* The one departure from the published table, and only when the
+	 * consumer asks for it: BEL closes an OSC string.  Done here and not
+	 * in vtparse_lookup(), which stays the table and nothing else, so the
+	 * oracle still reads the published machine.  The spec's cell for
+	 * (OSC_STRING, 07) is ignore-and-stay, so there is no cell action to
+	 * run; what BEL has to do is leave the state, which runs OSC_STRING's
+	 * exit action.  GROUND has no entry action. */
+	if (p->osc_bel && b == 0x07 && p->state == VTPARSE_OSC_STRING) {
+		state_exit(p, p->state, b);
+		p->state = VTPARSE_GROUND;
+		return;
+	}
 	vtparse_lookup(p->state, b, &a, &next, &trans);
 	if (!trans) {
 		do_action(p, a, b);

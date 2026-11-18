@@ -31,6 +31,11 @@ rejects input, and its state transitions match the table published at
 <https://vt100.net/emu/dec_ansi_parser> for every (state, byte) pair: all
 14 x 256 = 3584 of them.
 
+One opt-in flag departs from it, `p.osc_bel`, and the departure is bounded
+rather than described: the table test drives all 3584 cells with the flag
+clear and set and requires exactly one cell to behave differently.  Off by
+default, so the invariant above is what a consumer gets unless it asks.
+
 Everything else follows from that invariant.  No allocation means every buffer
 is fixed and inline, which means `VTPARSE_MAX_PARAMS` (16), `VTPARSE_PARAM_MAX`
 (9999), two intermediates and a 512-byte string payload are not arbitrary
@@ -82,6 +87,12 @@ Ranked by how much each one would catch, strongest first.
    of the specification it tests.  It is not in the repository (the UCD is a
    host mount), so the harness announces the skip rather than quietly dropping
    15 assertions.
+
+6. ncurses' terminal database, for the one question the published table
+   cannot be asked: whether BEL ends an OSC.  `tput` emits the `tmux` entry's
+   `tsl` and `fsl` strings, so the bytes come from ncurses and the only part
+   of that check this repository wrote is the parser reading them.  A loud
+   skip costing 2 assertions where `tput` cannot produce the pair.
 
 Secondary: `make test-asan` (`-fsanitize=address,undefined`) and
 `make test-valgrind` over 400kB of `/dev/urandom` in both parser modes, because
@@ -186,10 +197,28 @@ sanitizer can check and a reviewer cannot.
       - why: the published table predates ECMA-48 colon sub-parameters, and
         truecolour in the colon form is now common enough that silently
         dropping it is the worst failure mode in the library.
-- [ ] an opt-in BEL-terminates-OSC mode
+- [x] an opt-in BEL-terminates-OSC mode
       - why: every shell prompt on earth sets its title with
         `OSC 0 ; title BEL`, and the strict table leaves the parser stuck in
         OSC_STRING forever.
+      - done: `p.osc_bel = 1` after `vtparse_init()`, `-b` on the CLI, off by
+        default.  It lives in `step()` and not in `vtparse_lookup()`, which
+        stays the published table and nothing else, so oracle 1 still reads
+        the machine the table describes.
+      - oracle, located: ncurses' terminal database.  The `tmux` entry has
+        `tsl=\E]0;` and `fsl=^G`, which says that the string starting a title
+        is an OSC and the string ending it is BEL, and `tput` emits those
+        bytes.  So the suite feeds the parser a byte sequence ncurses wrote
+        and requires the mode to close the string on it, and the default
+        parser to stay inside it.  The published table cannot be asked this
+        question, since departing from it is what the mode does.
+      - done: how big the departure is, measured.  `t/table_test.c` drives
+        all 3584 cells with the flag clear and set and requires exactly one
+        cell to change: (OSC_STRING, 07).  Three plants in `step()`: the
+        branch removed gives 0 of 3584 changed and the terminfo check red;
+        the flag ignored gives 0 changed, 3583/3584 transitions and 7 red;
+        dropping the state test gives 14 changed, 13 of them outside the
+        cell.
 - [ ] APC/PM/SOS payload callbacks, then a Kitty graphics protocol decoder on
       top (key/value header, base64 payload, chunked `m=1` continuation)
       - why: the spec discards these strings entirely, so image protocols are
@@ -309,8 +338,8 @@ sanitizer can check and a reviewer cannot.
         `VTPARSE_UCD` pointed at an empty directory and requires its summary
         to add up: passed plus skipped against the `ok - ` lines the child
         printed, with skipped greater than zero so that it is not agreeing
-        about nothing.  With the subtraction deleted the child reports 7
-        passed, 0 failed, 1 skipped over 7 ok lines, and this is the only
+        about nothing.  With the subtraction deleted the child reports 8
+        passed, 0 failed, 1 skipped over 8 ok lines, and this is the only
         check in the suite that fires.
 - [x] compare the total against a literal instead of against itself
       - why: the score is a `grep -c` over the suite's own log, so it counts
