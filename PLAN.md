@@ -409,3 +409,16 @@ sanitizer can check and a reviewer cannot.
         in process or read from the UCD mount, `t/cli.got` is truncated by
         the redirect that writes it, and every test program is compiled from
         the `.c` under test on every run.
+- [x] compare the array cluster API against the file in both directions
+      - why: the walk over `vtwidth_cluster()` asked only whether each cluster
+        ENDED where the file allows a break, and a cluster that is too long
+        steps over the offsets where that question gets asked.  Measured with
+        the length loop changed to swallow the whole array: 158 passed, 0
+        failed, with oracle 5's 853 cases saying nothing about the entry point
+        a consumer with an array would call.  The splitting mutation in the
+        other direction was caught and misreported, as "every line of the
+        corpus parsed (516 rejected)", because a wrong cluster length was
+        counted on `lines_bad`.  The cluster starts are now collected and
+        compared with the file's boundaries element by element under their own
+        counter: 634 cases disagree for the merging mutation, 516 for the
+        splitting one, each naming itself.

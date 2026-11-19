@@ -149,6 +149,7 @@ ok - encode refused: 2053/2053 match CPython
 ok - every line of the corpus parsed (0 rejected)
 ok - every case ends in a break, as GB2 says (0 did not)
 ok - no case exceeded the 64 code point buffer (0 did)
+ok - vtwidth_cluster's cluster starts are the file's boundaries in both directions (0 cases disagree)
 ok - GraphemeBreakTest.txt: 853/853 cases, 2208/2208 boundaries
 ok - rule 3.0 decided 2 boundaries, 0 wrong
 ok - rule 6.0 decided 5 boundaries, 0 wrong
@@ -185,16 +186,16 @@ ok - oracle 1 kills the mutant [unhook emits nothing]
 ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-158 passed, 0 failed
+159 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 158 assertions under
+Also `make test-asan` (the same 159 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-17 of those 158 need `GraphemeBreakTest.txt`, which is not in this repository:
+18 of those 159 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `141 passed, 0 failed, 1 skipped`.  The
-fall is exactly the 17, because the line that replaces them is counted as a
+a SKIP banner and the run reports `142 passed, 0 failed, 1 skipped`.  The
+fall is exactly the 18, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
 is not a score.  The two exhaustive single-code-point checks need no corpus
@@ -439,8 +440,8 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-158/0/0 here, and `141 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
-pointed at an empty directory, which is a fall of exactly 17.  The number in
+159/0/0 here, and `142 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+pointed at an empty directory, which is a fall of exactly 18.  The number in
 front of the word "passed" is now only ever checks that ran.
 
 That subtraction then had nothing behind it.  Both numbers come out of the
@@ -463,16 +464,16 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=158`, with the cost of
-each skip beside it (17 for `GraphemeBreakTest.txt`, 3 for a machine with no
+So `t/run.sh` carries the count as a literal, `EXPECT=159`, with the cost of
+each skip beside it (18 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
 unlike a red suite, which exits 1.
 
-Two things fall out of it.  The "15 of the suite's assertions are absent" in
+Two things fall out of it.  The "18 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 141, and 158 - 17 is how that is accepted.  And an oracle that stops
+reports 142, and 159 - 18 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -726,14 +727,43 @@ such where they live: `vtwidth_cluster()` of a single code point against
 is the one part of it that inherits one), and `vtparse_push_byte()` against
 `vtparse_push()` over all 53 corpus cases.
 
+### One direction of a two-directional comparison
+
+`t/grapheme_test.c` drives the conformance file through `vtgb_break()` one code
+point at a time and, separately, walks the same text with
+`vtwidth_cluster()`, the array entry point.  The walk asked one question about
+each cluster: does it end somewhere the file marks a break.  That sees a split
+too many and cannot see a split too few, because a cluster that is too long
+steps over the offsets where the question would have been asked.
+
+Measured, with the length loop in `vtwidth_cluster()` changed to consume the
+whole array, so that every call returns one cluster covering all 853 cases'
+code points:
+
+```
+158 passed, 0 failed
+```
+
+The strongest oracle in the repository, 853 cases and 2208 boundary decisions
+written by the Unicode Consortium, had nothing to say about the half of the API
+a consumer with an array in hand would call.  The opposite mutation, one code
+point per cluster, was caught, and reported as `every line of the corpus parsed
+(516 rejected)`: a cluster of the wrong length counted as a line this file
+failed to parse, which is the right answer arriving under the wrong name.
+
+The walk now records which offsets `vtwidth_cluster()` starts a cluster at and
+compares that with the file's boundaries element by element, in both
+directions, under a counter of its own.  Both mutations now fail it and name
+themselves: 634 cases disagree for the merging one, 516 for the splitting one.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     158 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    141 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     159 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    142 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -745,14 +775,14 @@ What does come from the machine:
 
 - `GraphemeBreakTest.txt`, oracle 5.  On this machine it is a flatpak host
   mount under `/run/host/usr/share/unicode/ucd`.  Without it the total drops
-  by 17, which is the number of assertions that are absent, and a banner
+  by 18, which is the number of assertions that are absent, and a banner
   before the run plus a `1 skipped` on the summary line say so.
 - glibc's `wcwidth(3)`, oracle 2.  The disagreement table below is a fact
   about this machine's glibc 2.41 at Unicode 16.0 and the locale it resolved,
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `155 passed, 0
+  one `ok - SKIP` line, so its three assertions become `156 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

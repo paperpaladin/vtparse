@@ -95,7 +95,7 @@ static int parse_rules(const char *comment, char out[][8], int max)
 }
 
 struct totals {
-	long cases, pass, lines_bad, eot_bad, overlong;
+	long cases, pass, lines_bad, eot_bad, overlong, cluster_bad;
 };
 
 static void run_case(const char *data, const char *comment, struct totals *t,
@@ -176,31 +176,48 @@ static void run_case(const char *data, const char *comment, struct totals *t,
 
 	/* The array entry point must segment the same text the same way as
 	 * the incremental one, or the two halves of the API disagree and
-	 * only one of them is being checked here. */
+	 * only one of them is being checked here.
+	 *
+	 * This walked the clusters and asked only whether each one ENDED
+	 * where the file allows, which sees a split too many and not a split
+	 * too few: with the length loop changed to swallow the whole array,
+	 * the walk ran once, ended at ncp, never entered the test and the
+	 * whole suite reported 158 passed, 0 failed.  So the cluster starts
+	 * are collected and compared with the file's boundaries element by
+	 * element, which is the same comparison in both directions. */
 	{
+		int cstart[MAXCP + 1];
 		size_t off = 0;
-		int k = 0;
 
+		for (i = 0; i <= ncp; i++)
+			cstart[i] = 0;
 		while (off < (size_t)ncp) {
 			size_t len = 0;
+
+			cstart[off] = 1;
 			vtwidth_cluster(cp + off, (size_t)ncp - off, &len);
 			if (len == 0) {
 				printf("# vtwidth_cluster returned a zero-length"
 				       " cluster: %s\n", data);
-				t->lines_bad++;
+				t->cluster_bad++;
 				return;
 			}
 			off += len;
-			k++;
-			if (off < (size_t)ncp && !brk[off]) {
-				printf("# vtwidth_cluster split at offset %zu"
-				       " where the file says no break: %s\n",
-				       off, data);
-				t->lines_bad++;
-				return;
-			}
 		}
-		(void)k;
+		for (i = 0; i < ncp; i++) {
+			if (cstart[i] == brk[i])
+				continue;
+			/* Its own counter, not lines_bad: a cluster that is
+			 * the wrong length is not a line this file failed to
+			 * parse, and the old code reported one as the other
+			 * (516 "rejected" lines for a one-line mutation). */
+			t->cluster_bad++;
+			printf("# vtwidth_cluster %s a cluster before offset"
+			       " %d where the file says %s: %s\n",
+			       cstart[i] ? "starts" : "does not start", i,
+			       brk[i] ? "break" : "no break", data);
+			break;
+		}
 	}
 }
 
@@ -252,6 +269,8 @@ static int conformance(const char *path)
 	   " not)", t.eot_bad);
 	OK(t.overlong == 0, "no case exceeded the %d code point buffer (%ld"
 	   " did)", MAXCP, t.overlong);
+	OK(t.cluster_bad == 0, "vtwidth_cluster's cluster starts are the file's"
+	   " boundaries in both directions (%ld cases disagree)", t.cluster_bad);
 	OK(t.cases > 0 && t.pass == t.cases,
 	   "GraphemeBreakTest.txt: %ld/%ld cases, %ld/%ld boundaries",
 	   t.pass, t.cases, decided - wrong, decided);

@@ -115,7 +115,7 @@ GBT=${VTPARSE_UCD:-/run/host/usr/share/unicode/ucd}/auxiliary/GraphemeBreakTest.
 if [ -z "$PLANT" ] || [ "$PLANT" = skip ]; then
 	if [ ! -f "$GBT" ]; then
 		printf '\n!!! SKIP: %s is missing.\n' "$GBT"
-		printf '!!! UAX #29 conformance is NOT CHECKED on this run; 17 of the\n'
+		printf '!!! UAX #29 conformance is NOT CHECKED on this run; 18 of the\n'
 		printf '!!! suite'"'"'s assertions are absent, not passing.\n'
 	fi
 	run "oracle 5: UAX #29 vs GraphemeBreakTest.txt" ./t/grapheme_test
@@ -345,8 +345,8 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=158
-UCD_COSTS=17
+EXPECT=159
+UCD_COSTS=18
 LOCALE_COSTS=3
 TERMINFO_COSTS=2
 
