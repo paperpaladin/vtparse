@@ -291,27 +291,49 @@ static int conformance(const char *path)
 	OK(decided >= CORPUS_BOUNDARIES, "the corpus decided its %d boundaries"
 	   " or more (%ld)", CORPUS_BOUNDARIES, decided);
 
-	/* The rules that are not exercised by ASCII.  Naming them here means
-	 * a corpus that stopped covering one of them fails rather than
-	 * quietly reporting a smaller, easier number. */
+	/* Every rule the 18.0.0 file names, with how many boundaries it
+	 * decides there.  A floor each, not "more than nothing": the two
+	 * totals above are met by a corpus of fourteen real cases repeated,
+	 * one per rule, and that corpus also passed an earlier version of this
+	 * list that asked only for seen > 0.  Measured: 854 cases, 2318
+	 * boundaries, 160 passed, 0 failed, over 1.6% of the file's content.
+	 * With the floors below, three of the fifteen go red.
+	 *
+	 * The floors sum to CORPUS_BOUNDARIES, which is asserted after the
+	 * loop, so a floor mistyped downwards is caught rather than making the
+	 * rule it belongs to easier. */
 	{
-		static const char *const hard[] = {
-			"3.0",	/* CR LF */
-			"6.0", "7.0", "8.0",	/* Hangul */
-			"9.0",	/* combining mark after a base */
-			"9.1", "9.2",		/* SpacingMark, Prepend */
-			"9.3",	/* Indic conjunct, GB9c */
-			"11.0",	/* emoji ZWJ sequence */
-			"12.0", "13.0",		/* regional indicator pairs */
+		static const struct { const char *name; long floor; } byrule[] = {
+			{"1.0",	  853},	/* sot, one per case */
+			{"3.0",	    2},	/* CR LF */
+			{"4.0",	  121},	/* after a control */
+			{"5.0",	  112},	/* before a control */
+			{"6.0",	    5},	/* Hangul */
+			{"7.0",	    5},
+			{"8.0",	    3},
+			{"9.0",	  552},	/* Extend, ZWJ */
+			{"9.1",	   39},	/* SpacingMark */
+			{"9.2",	   13},	/* Prepend */
+			{"9.3",	   32},	/* Indic conjunct, GB9c */
+			{"11.0",    3},	/* emoji ZWJ sequence */
+			{"12.0",    2},	/* regional indicator pairs */
+			{"13.0",    5},
+			{"999.0", 461},	/* otherwise, break */
 		};
 		size_t h;
+		long floorsum = 0;
 
-		for (h = 0; h < sizeof hard / sizeof hard[0]; h++) {
-			struct rule *r = rule_slot(hard[h]);
-			OK(r && r->seen > 0 && r->wrong == 0,
-			   "rule %s decided %ld boundaries, %ld wrong",
-			   hard[h], r ? r->seen : 0, r ? r->wrong : 0);
+		for (h = 0; h < sizeof byrule / sizeof byrule[0]; h++) {
+			struct rule *r = rule_slot(byrule[h].name);
+
+			floorsum += byrule[h].floor;
+			OK(r && r->seen >= byrule[h].floor && r->wrong == 0,
+			   "rule %s decided its %ld boundaries or more (%ld),"
+			   " %ld wrong", byrule[h].name, byrule[h].floor,
+			   r ? r->seen : 0, r ? r->wrong : 0);
 		}
+		OK(floorsum == CORPUS_BOUNDARIES, "the per-rule floors account for"
+		   " every boundary: %ld of %d", floorsum, CORPUS_BOUNDARIES);
 	}
 	return 0;
 }

@@ -432,3 +432,15 @@ sanitizer can check and a reviewer cannot.
         mutant is load-bearing on that comparison and not on something
         nearby.  It needs the corpus, so it runs where the corpus is and the
         SKIP banner's count covers its absence: EXPECT 160, UCD cost 19.
+- [x] a floor per rule, not one floor over the whole corpus
+      - why: 853 cases and 2208 boundaries say how many and not which.
+        Measured on a corpus of the first case reaching each of the file's
+        fourteen named rules, repeated 61 times: 854 cases, 2318 boundaries,
+        160 passed, 0 failed, 1.6% of the file's content.  The per-rule list
+        was the part that should have caught that and asked only for
+        seen > 0, which one case per rule satisfies by construction: zstdf's
+        `len(wlogs) >= 12` blind to which twelve.  All fifteen tallied rules
+        now carry their own floor from a run against the real file, printed
+        beside the measured value, and the floors sum to CORPUS_BOUNDARIES
+        under an assertion of its own.  Three go red on the reshaped corpus:
+        5.0 at 61 of 112, 9.0 at 183 of 552, 999.0 at 305 of 461.

@@ -151,17 +151,12 @@ ok - every case ends in a break, as GB2 says (0 did not)
 ok - no case exceeded the 64 code point buffer (0 did)
 ok - vtwidth_cluster's cluster starts are the file's boundaries in both directions (0 cases disagree)
 ok - GraphemeBreakTest.txt: 853/853 cases, 2208/2208 boundaries
-ok - rule 3.0 decided 2 boundaries, 0 wrong
-ok - rule 6.0 decided 5 boundaries, 0 wrong
-ok - rule 7.0 decided 5 boundaries, 0 wrong
-ok - rule 8.0 decided 3 boundaries, 0 wrong
-ok - rule 9.0 decided 552 boundaries, 0 wrong
-ok - rule 9.1 decided 39 boundaries, 0 wrong
-ok - rule 9.2 decided 13 boundaries, 0 wrong
-ok - rule 9.3 decided 32 boundaries, 0 wrong
-ok - rule 11.0 decided 3 boundaries, 0 wrong
-ok - rule 12.0 decided 2 boundaries, 0 wrong
-ok - rule 13.0 decided 5 boundaries, 0 wrong
+ok - the corpus holds its 853 cases or more (853)
+ok - the corpus decided its 2208 boundaries or more (2208)
+ok - rule 1.0 decided its 853 boundaries or more (853), 0 wrong
+# ... one line per rule, each with its own floor ...
+ok - rule 999.0 decided its 461 boundaries or more (461), 0 wrong
+ok - the per-rule floors account for every boundary: 2208 of 2208
 ok - vtwidth_cluster of one code point == vtwidth, all 1114112 of them (0 differ, first U+0000)
 ok - a one code point cluster has length 1, all 1114112 of them (0 did not)
 # cluster widths (convention, no oracle): flag=2(2 cp) family=2(5 cp) keycap=2(3 cp) ksi=1(4 cp) e-acute=1(2 cp)
@@ -187,16 +182,16 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-160 passed, 0 failed
+165 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 160 assertions under
+Also `make test-asan` (the same 165 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-19 of those 160 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 165 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
 a SKIP banner and the run reports `141 passed, 0 failed, 1 skipped`.  The
-fall is exactly the 19, because the line that replaces them is counted as a
+fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
 is not a score.  The two exhaustive single-code-point checks need no corpus
@@ -370,10 +365,10 @@ implementation at all.  The counts say which rules were actually reached:
 | GB12/GB13 | regional indicator pairs (flags) | 7 |
 | GB999 | otherwise, break | 461 |
 
-Eleven of those rules are asserted individually to have decided at least one
-boundary and to have got all of them right, so a corpus that stopped covering
-flags or Hangul turns the suite red instead of quietly reporting an easier
-number.
+Every one of those counts is a floor in the test as well as a result, and the
+floors sum to 2208, which is asserted.  That is stronger than the "decided at
+least one boundary" the list used to ask for, and the difference is measurable:
+see "A floor that any fourteen cases can meet" below.
 
 GB9c is the interesting one.  Unicode 18.0 restates it as
 `\p{InCB=Linker} \p{InCB=Extend}* x \p{InCB=Consonant}`, dropping the leading
@@ -441,8 +436,8 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-160/0/0 here, and `141 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
-pointed at an empty directory, which is a fall of exactly 19.  The number in
+165/0/0 here, and `141 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
 That subtraction then had nothing behind it.  Both numbers come out of the
@@ -465,16 +460,16 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=160`, with the cost of
-each skip beside it (19 for `GraphemeBreakTest.txt`, 3 for a machine with no
+So `t/run.sh` carries the count as a literal, `EXPECT=165`, with the cost of
+each skip beside it (24 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
 unlike a red suite, which exits 1.
 
-Two things fall out of it.  The "19 of the suite's assertions are absent" in
+Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 141, and 160 - 19 is how that is accepted.  And an oracle that stops
+reports 141, and 165 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -770,13 +765,49 @@ compares that with the file's boundaries element by element, in both
 directions, under a counter of its own.  Both mutations now fail it and name
 themselves: 634 cases disagree for the merging one, 516 for the splitting one.
 
+### A floor that any fourteen cases can meet
+
+The 853 cases and 2208 boundaries are floors rather than equalities, because
+the UCD is a host mount and a later version adds cases.  A floor says how
+many, and says nothing about which.
+
+Measured, on a corpus built by taking the first case in the file that reaches
+each rule the file names, fourteen cases in all, and repeating that block 61
+times:
+
+```
+854 cases, 2318 boundaries, 160 passed, 0 failed
+```
+
+Both floors met, every per-rule assertion green, and 1.6% of the file's
+content.  The per-rule list was the part that should have caught it and could
+not, because it asked whether each rule had decided *at least one* boundary,
+which a corpus holding one case per rule satisfies by construction.  This is
+`zstdf`'s `len(wlogs) >= 12` being blind to which twelve: reshaping the input
+left the count intact.
+
+Each rule now carries its own floor, taken from one run against the real file
+and written down beside the measured value:
+
+```
+1.0 853   3.0 2    4.0 121   5.0 112   6.0 5     7.0 5    8.0 3
+9.0 552   9.1 39   9.2 13    9.3 32    11.0 3    12.0 2   13.0 5   999.0 461
+```
+
+Three of the fifteen go red on the reshaped corpus (`5.0` at 61 of 112, `9.0`
+at 183 of 552, `999.0` at 305 of 461), which is what a distribution floor
+buys over a total: GB9 alone is a quarter of the file's boundary decisions, and
+no small repeated block reaches that share.  The floors sum to 2208 and that
+sum is asserted, so a floor mistyped downwards is caught instead of quietly
+making its own rule easier, the same discipline as the cell census in oracle 1.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     160 passed, 0 failed
+clone, the UCD host mount present     165 passed, 0 failed
 clone, VTPARSE_UCD set to an empty    141 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
@@ -789,14 +820,14 @@ What does come from the machine:
 
 - `GraphemeBreakTest.txt`, oracle 5.  On this machine it is a flatpak host
   mount under `/run/host/usr/share/unicode/ucd`.  Without it the total drops
-  by 19, which is the number of assertions that are absent, and a banner
+  by 24, which is the number of assertions that are absent, and a banner
   before the run plus a `1 skipped` on the summary line say so.
 - glibc's `wcwidth(3)`, oracle 2.  The disagreement table below is a fact
   about this machine's glibc 2.41 at Unicode 16.0 and the locale it resolved,
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `157 passed, 0
+  one `ok - SKIP` line, so its three assertions become `162 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.
