@@ -422,3 +422,13 @@ sanitizer can check and a reviewer cannot.
         compared with the file's boundaries element by element under their own
         counter: 634 cases disagree for the merging mutation, 516 for the
         splitting one, each naming itself.
+- [x] keep that mutation in the suite instead of in a commit message
+      - why: the blind spot above was found by hand, and `mutant()` could
+        only build `t/table_test.c`, so the one instrument in the suite that
+        mutates the library could not be pointed at oracle 5.  It takes a
+        test source and an oracle name now, and the merging mutation is the
+        fourth mutant.  With the new cluster comparison disabled it reports
+        SURVIVED oracle 5 and nothing else in the suite changes, so the
+        mutant is load-bearing on that comparison and not on something
+        nearby.  It needs the corpus, so it runs where the corpus is and the
+        SKIP banner's count covers its absence: EXPECT 160, UCD cost 19.

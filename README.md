@@ -184,18 +184,19 @@ ok - a planted compile failure turns the suite red
 ok - oracle 1 kills the mutant [ESC leads to GROUND instead of ESCAPE]
 ok - oracle 1 kills the mutant [unhook emits nothing]
 ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
+ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-159 passed, 0 failed
+160 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 159 assertions under
+Also `make test-asan` (the same 160 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-18 of those 159 need `GraphemeBreakTest.txt`, which is not in this repository:
+19 of those 160 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `142 passed, 0 failed, 1 skipped`.  The
-fall is exactly the 18, because the line that replaces them is counted as a
+a SKIP banner and the run reports `141 passed, 0 failed, 1 skipped`.  The
+fall is exactly the 19, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
 is not a score.  The two exhaustive single-code-point checks need no corpus
@@ -440,8 +441,8 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-159/0/0 here, and `142 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
-pointed at an empty directory, which is a fall of exactly 18.  The number in
+160/0/0 here, and `141 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+pointed at an empty directory, which is a fall of exactly 19.  The number in
 front of the word "passed" is now only ever checks that ran.
 
 That subtraction then had nothing behind it.  Both numbers come out of the
@@ -464,16 +465,16 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=159`, with the cost of
-each skip beside it (18 for `GraphemeBreakTest.txt`, 3 for a machine with no
+So `t/run.sh` carries the count as a literal, `EXPECT=160`, with the cost of
+each skip beside it (19 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
 unlike a red suite, which exits 1.
 
-Two things fall out of it.  The "18 of the suite's assertions are absent" in
+Two things fall out of it.  The "19 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 142, and 159 - 18 is how that is accepted.  And an oracle that stops
+reports 141, and 160 - 19 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -573,7 +574,20 @@ unhook emits nothing                    the callback sequence check
 the 9999 clamp is ten times too high    the effect-on-the-sequence check
 ```
 
-All three are killed.  A mutant whose sed matched nothing, and one that does
+A fourth goes against oracle 5, since the blind spot described under "One
+direction of a two-directional comparison" was in that oracle and not in this
+one:
+
+```
+vtwidth_cluster swallows every boundary  the cluster-start comparison
+```
+
+It runs only where `GraphemeBreakTest.txt` is, so the SKIP banner's count
+covers its absence along with the conformance assertions themselves, and the
+cluster comparison is the only thing in the suite it dies on: with that one
+comparison disabled it reports `SURVIVED oracle 5` and nothing else changes.
+
+All four are killed.  A mutant whose sed matched nothing, and one that does
 not compile, are reported as themselves and not as kills: a build failure
 counted as a dead mutant is how a sweep scores 100% having run nothing.  Both
 paths were watched.  A fourth mutant that edits a word in a comment is
@@ -762,8 +776,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     159 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    142 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     160 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    141 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -775,14 +789,14 @@ What does come from the machine:
 
 - `GraphemeBreakTest.txt`, oracle 5.  On this machine it is a flatpak host
   mount under `/run/host/usr/share/unicode/ucd`.  Without it the total drops
-  by 18, which is the number of assertions that are absent, and a banner
+  by 19, which is the number of assertions that are absent, and a banner
   before the run plus a `1 skipped` on the summary line say so.
 - glibc's `wcwidth(3)`, oracle 2.  The disagreement table below is a fact
   about this machine's glibc 2.41 at Unicode 16.0 and the locale it resolved,
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `156 passed, 0
+  one `ok - SKIP` line, so its three assertions become `157 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

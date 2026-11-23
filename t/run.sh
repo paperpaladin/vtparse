@@ -115,7 +115,7 @@ GBT=${VTPARSE_UCD:-/run/host/usr/share/unicode/ucd}/auxiliary/GraphemeBreakTest.
 if [ -z "$PLANT" ] || [ "$PLANT" = skip ]; then
 	if [ ! -f "$GBT" ]; then
 		printf '\n!!! SKIP: %s is missing.\n' "$GBT"
-		printf '!!! UAX #29 conformance is NOT CHECKED on this run; 18 of the\n'
+		printf '!!! UAX #29 conformance is NOT CHECKED on this run; 19 of the\n'
 		printf '!!! suite'"'"'s assertions are absent, not passing.\n'
 	fi
 	run "oracle 5: UAX #29 vs GraphemeBreakTest.txt" ./t/grapheme_test
@@ -256,21 +256,23 @@ fi
 # such and not as a kill.  Those are different results, and counting a build
 # failure as a dead mutant is how a sweep comes to score 100% without running
 # anything.
-mutant() { # mutant <label> <sed expression>
+mutant() { # mutant <label> <sed expression> [test source] [oracle name]
 	m=$(mktemp -d) || return 1
+	src=${3:-t/table_test.c}
+	oracle=${4:-oracle 1}
 	sed "$2" vtparse.c > "$m/vtparse.c"
 	if cmp -s vtparse.c "$m/vtparse.c"; then
 		say "not ok - mutant [$1]: the sed matched nothing, so the"\
 			"mutation was never applied"
 	# shellcheck disable=SC2086
-	elif ! $CC $CFLAGS -I. -o "$m/table_test" t/table_test.c \
+	elif ! $CC $CFLAGS -I. -o "$m/mutant_test" "$src" \
 			"$m/vtparse.c" > "$m/cc.log" 2>&1; then
 		say "not ok - mutant [$1]: did not compile, which proves"\
 			"nothing either way"
-	elif "$m/table_test" > "$m/out" 2>&1; then
-		say "not ok - mutant [$1] SURVIVED oracle 1"
+	elif "$m/mutant_test" > "$m/out" 2>&1; then
+		say "not ok - mutant [$1] SURVIVED $oracle"
 	else
-		say "ok - oracle 1 kills the mutant [$1]"
+		say "ok - $oracle kills the mutant [$1]"
 	fi
 	rm -rf "$m"
 }
@@ -284,6 +286,16 @@ if [ -z "$PLANT" ]; then
 		's/^	case VTPARSE_ACTION_UNHOOK:$/	case VTPARSE_ACTION_UNHOOK: break;/'
 	mutant "the 9999 parameter clamp is ten times too high" \
 		's/if (v > VTPARSE_PARAM_MAX) {/if (v > VTPARSE_PARAM_MAX * 10) {/'
+	# Oracle 5 was blind to this one until its cluster walk compared both
+	# directions: vtwidth_cluster() consuming the whole array it was given
+	# left the suite at 158 passed, 0 failed.  The mutant needs the corpus,
+	# so it runs only where the corpus is, and the SKIP banner's count
+	# covers its absence along with the conformance assertions themselves.
+	if [ -f "$GBT" ]; then
+		mutant "vtwidth_cluster swallows every boundary" \
+			's/for (i = 1; i < n \&\& !vtgb_break(\&g, cps\[i\]); i++)/for (i = 1; i < n; i++)/' \
+			t/grapheme_test.c "oracle 5"
+	fi
 fi
 
 # --- the skip subtraction, exercised instead of assumed ---------------------
@@ -345,8 +357,8 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=159
-UCD_COSTS=18
+EXPECT=160
+UCD_COSTS=19
 LOCALE_COSTS=3
 TERMINFO_COSTS=2
 
