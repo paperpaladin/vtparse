@@ -31,6 +31,28 @@ CONT_SAMPLE = [0x00, 0x0A, 0x41, 0x7F, 0x80, 0x8F, 0x9F, 0xA0, 0xBF, 0xC0,
 # What cases() produces, pinned so an empty generator cannot pass. See main().
 EXPECTED_CASES = 88954
 
+# And what each group of it produces, group by group.  The encode half below
+# has had this since it was written (ENCODE_CLASSES); the decode half took its
+# group list and every group's denominator from the generator, so each line
+# agreed with itself and the only thing pinned was the sum.  Measured, with two
+# of the TR#36 hard cases deleted and the first fuzz loop grown by two to keep
+# the sum: "known hard cases: 24/24", "fuzz: random bytes: 8002/8002", the
+# total still 88954 and 165 passed, 0 failed.  The names are required as well
+# as the counts, because a list read off the subject's own output requires
+# whatever the subject happened to produce.
+DECODE_GROUPS = [
+    ('every single byte', 256),
+    ('two-byte: every lead x sampled second byte', 1664),
+    ('two-byte: every valid 2-byte sequence', 1920),
+    ('three-byte: every lead x sampled continuations', 2704),
+    ('three-byte: exhaustive E0-EF x 80-BF x 80-BF', 65536),
+    ('three-byte: boundary continuations', 128),
+    ('four-byte: every lead x boundary continuations', 720),
+    ('known hard cases', 26),
+    ('fuzz: random bytes', 8000),
+    ('fuzz: random bytes biased to lead/continuation bytes', 8000),
+]
+
 
 def cases():
     """Yield (group name, bytes) pairs.  Structured first, then fuzz."""
@@ -222,17 +244,34 @@ def main():
                 examples[names[i]] = (raw.hex(), want, mine)
 
     fail = 0
-    total_ok = total_bad = 0
-    for name in dict.fromkeys(names):
-        good, bad = per_group[name]
-        total_ok += good
-        total_bad += bad
+    total_ok = sum(g[0] for g in per_group.values())
+    total_bad = sum(g[1] for g in per_group.values())
+    groupsum = 0
+    for name, expected in DECODE_GROUPS:
+        good, bad = per_group.pop(name, (0, 0))
+        groupsum += expected
+        # Both halves, as in encode_check(): bad == 0 holds for a group that
+        # produced nothing, and the expected count is what stops a group
+        # being shortened while another grows to cover for it.
+        ok = bad == 0 and good == expected
         print('%sok - %s: %d/%d match CPython'
-              % ('' if bad == 0 else 'not ', name, good, good + bad))
-        if bad:
+              % ('' if ok else 'not ', name, good, expected))
+        if not ok:
             fail = 1
-            h, want, mine = examples[name]
-            print('#   e.g. %s: cpython=[%s] vtparse=[%s]' % (h, want, mine))
+            if name in examples:
+                h, want, mine = examples[name]
+                print('#   e.g. %s: cpython=[%s] vtparse=[%s]' % (h, want, mine))
+    extra = sorted(per_group)
+    print('%sok - every group the generator produced is one this test names'
+          ' (%s)' % ('' if not extra else 'not ',
+                     ', '.join(extra) if extra else 'nothing left over'))
+    if extra:
+        fail = 1
+    print('%sok - the per-group counts account for every sequence: %d of %d'
+          % ('' if groupsum == EXPECTED_CASES else 'not ', groupsum,
+             EXPECTED_CASES))
+    if groupsum != EXPECTED_CASES:
+        fail = 1
     total = total_ok + total_bad
     print('# %d cases, %d agree, %d differ' % (total, total_ok, total_bad))
     # The denominator is pinned. `total_bad == 0` holds for 88954 sequences and

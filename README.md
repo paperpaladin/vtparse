@@ -130,6 +130,8 @@ ok - four-byte: every lead x boundary continuations: 720/720 match CPython
 ok - known hard cases: 26/26 match CPython
 ok - fuzz: random bytes: 8000/8000 match CPython
 ok - fuzz: random bytes biased to lead/continuation bytes: 8000/8000 match CPython
+ok - every group the generator produced is one this test names (nothing left over)
+ok - the per-group counts account for every sequence: 88954 of 88954
 # 88954 cases, 88954 agree, 0 differ
 ok - ./t/utf8_dump (decode) wrote nothing to stderr
 ok - 88954/88954 sequences decode identically to CPython
@@ -182,15 +184,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-165 passed, 0 failed
+167 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 165 assertions under
+Also `make test-asan` (the same 167 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 165 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 167 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `141 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `143 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -303,7 +305,9 @@ exhaustive second byte, the exhaustive 3-byte space `E0-EF x 80-BF x 80-BF`,
 four-byte boundary cases, the Unicode TR#36 examples, overlongs, surrogates,
 CESU-8, values above U+10FFFF, truncations, and 16,000 fuzz cases, and compares
 our codepoints against `bytes.decode('utf-8', errors='replace')`.  Agreement is
-88954/88954.
+88954/88954.  Each of the ten groups is named and sized in the test, the way
+the encode classes are, and the ten sizes sum to 88954 under an assertion of
+their own; see "The same file, one direction pinned and the other not".
 
 Our invalid-sequence policy, stated plainly: **one U+FFFD per maximal subpart**,
 the Unicode "Best Practices for Using U+FFFD" rule.  `E0 80 80` is three U+FFFD
@@ -436,7 +440,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-165/0/0 here, and `141 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+167/0/0 here, and `143 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -460,7 +464,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=165`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=167`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -469,7 +473,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 141, and 165 - 24 is how that is accepted.  And an oracle that stops
+reports 143, and 167 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -801,14 +805,44 @@ no small repeated block reaches that share.  The floors sum to 2208 and that
 sum is asserted, so a floor mistyped downwards is caught instead of quietly
 making its own rule easier, the same discipline as the cell census in oracle 1.
 
+### The same file, one direction pinned and the other not
+
+`t/utf8_diff.py` checks both directions of the UTF-8 codec against CPython.
+The encode half has pinned the size of each of its five classes as a literal
+since it was written.  The decode half, forty lines above it, took the list of
+groups and every group's denominator from the generator, so each line compared
+a group with itself and the only thing written down was the sum.
+
+Measured, with two of the TR#36 hard cases deleted and the first fuzz loop
+grown from 8000 to 8002 so that the sum does not move:
+
+```
+ok - known hard cases: 24/24 match CPython
+ok - fuzz: random bytes: 8002/8002 match CPython
+ok - the generator produced its 88954 sequences (produced 88954)
+165 passed, 0 failed
+```
+
+The two sequences that test the maximal-subpart rule on a multi-byte
+ill-formed subpart, which is the whole reason the decode comparison is
+interesting, had gone and nothing could say so.  That is `zstdf`'s
+required-list defect in a neighbouring function: the fix existed in the file
+and had not travelled forty lines.
+
+The ten groups are now a literal table of name and count, iterated in place of
+the generator's own keys, and two further lines say that no group arrived which
+the table does not name and that the ten counts sum to 88954.  On the plant
+above: `known hard cases: 24/26`, `fuzz: random bytes: 8002/8000`.  Renaming a
+group as well turns the first into `0/26` and names the leftover.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     165 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    141 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     167 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    143 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -827,7 +861,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `162 passed, 0
+  one `ok - SKIP` line, so its three assertions become `164 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

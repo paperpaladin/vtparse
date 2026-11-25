@@ -444,3 +444,18 @@ sanitizer can check and a reviewer cannot.
         beside the measured value, and the floors sum to CORPUS_BOUNDARIES
         under an assertion of its own.  Three go red on the reshaped corpus:
         5.0 at 61 of 112, 9.0 at 183 of 552, 999.0 at 305 of 461.
+- [x] pin the decode sweep's groups the way the encode classes already were
+      - why: `encode_check()` has carried a literal size per class since it
+        was written; `main()`, forty lines above, took its group list and
+        every group's denominator from the generator, so each line agreed
+        with itself and only the sum was written down.  Measured with two
+        TR#36 hard cases deleted and the first fuzz loop grown from 8000 to
+        8002 to keep the sum: "known hard cases: 24/24", "fuzz: random
+        bytes: 8002/8002", total still 88954, 165 passed, 0 failed.  The two
+        cases that exercise the maximal-subpart rule over a multi-byte
+        subpart had gone.  zstdf's required-list defect in a neighbouring
+        function, with the fix already present in the same file.  The ten
+        groups are a literal table of name and count now, with a line for a
+        group the table does not name and a line for the sum: 24/26 and
+        8002/8000 on the plant, and 0/26 plus the leftover named when the
+        group is renamed too.  EXPECT 167.
