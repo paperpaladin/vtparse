@@ -459,3 +459,16 @@ sanitizer can check and a reviewer cannot.
         group the table does not name and a line for the sum: 24/26 and
         8002/8000 on the plant, and 0/26 plus the leftover named when the
         group is renamed too.  EXPECT 167.
+- [x] hash the generated decode corpus, not only count it
+      - why: the group counts above say how many and not which.
+        `CONT_SAMPLE` is the thirteen second bytes the two sampled groups are
+        built from and spans ASCII, both ends of the continuation range and
+        three lead bytes; replaced with thirteen consecutive continuation
+        bytes it changed 4368 of the 88954 sequences, moved no count and left
+        167 passed, 0 failed.  The 72954 structured cases are hashed against
+        a pinned sha256 now (derx's answer to the seeded check that passed
+        with the seed unwired: compare the material, not the report about
+        it).  The plant gives 343c04f34b137149 against 00ace420b15e7470.
+        The 16000 fuzz cases are outside the digest on purpose: their bytes
+        come from the host's RNG, so hashing them would pin CPython's
+        Mersenne Twister rather than this file.  EXPECT 168.

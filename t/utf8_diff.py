@@ -17,6 +17,7 @@ test.
 
 Prints "ok"/"not ok" lines for t/run.sh to count.
 """
+import hashlib
 import os
 import random
 import subprocess
@@ -40,6 +41,19 @@ EXPECTED_CASES = 88954
 # total still 88954 and 165 passed, 0 failed.  The names are required as well
 # as the counts, because a list read off the subject's own output requires
 # whatever the subject happened to produce.
+# A count says how many and not which.  CONT_SAMPLE spans ASCII, both ends of
+# the continuation range and three lead bytes, which is what makes the two
+# sampled groups worth running; replacing its thirteen values with thirteen
+# consecutive continuation bytes changed 4368 of the 88954 sequences, moved no
+# count anywhere and left 167 passed, 0 failed.  So the material is hashed, not
+# just counted (derx's lesson: compare the generated material, not the report
+# about it).  The two fuzz groups are left out of it: they are pinned by their
+# size and their seed, and their bytes come from the host's RNG rather than
+# from this file, so a digest over them would be a claim about CPython's
+# Mersenne Twister.
+STRUCTURED_CASES = 72954
+STRUCTURED_SHA = '00ace420b15e74707f3a6626d8ca94bd6c30794e3ba6da4b179962ab367dfc3b'
+
 DECODE_GROUPS = [
     ('every single byte', 256),
     ('two-byte: every lead x sampled second byte', 1664),
@@ -224,6 +238,15 @@ def main():
         names.append(name)
         raws.append(raw)
 
+    structured = ''.join(r.hex() + '\n' for name, r in zip(names, raws)
+                         if not name.startswith('fuzz'))
+    nstruct = structured.count('\n')
+    sha = hashlib.sha256(structured.encode()).hexdigest()
+    sha_ok = nstruct == STRUCTURED_CASES and sha == STRUCTURED_SHA
+    print('%sok - the structured cases are the bytes this test pins (%d of %d,'
+          ' sha256 %s)' % ('' if sha_ok else 'not ', nstruct,
+                           STRUCTURED_CASES, sha[:16]))
+
     stdin = ''.join(r.hex() + '\n' for r in raws)
     got = run_dump('(decode)', [], stdin)
     if got is None:
@@ -243,7 +266,7 @@ def main():
             if names[i] not in examples:
                 examples[names[i]] = (raw.hex(), want, mine)
 
-    fail = 0
+    fail = 0 if sha_ok else 1
     total_ok = sum(g[0] for g in per_group.values())
     total_bad = sum(g[1] for g in per_group.values())
     groupsum = 0

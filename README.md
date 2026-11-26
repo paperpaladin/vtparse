@@ -133,6 +133,7 @@ ok - fuzz: random bytes biased to lead/continuation bytes: 8000/8000 match CPyth
 ok - every group the generator produced is one this test names (nothing left over)
 ok - the per-group counts account for every sequence: 88954 of 88954
 # 88954 cases, 88954 agree, 0 differ
+ok - the structured cases are the bytes this test pins (72954 of 72954, sha256 00ace420b15e7470)
 ok - ./t/utf8_dump (decode) wrote nothing to stderr
 ok - 88954/88954 sequences decode identically to CPython
 ok - encode 1 byte: 128/128 match CPython
@@ -184,15 +185,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-167 passed, 0 failed
+168 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 167 assertions under
+Also `make test-asan` (the same 168 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 167 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 168 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `143 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `144 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -440,7 +441,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-167/0/0 here, and `143 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+168/0/0 here, and `144 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -464,7 +465,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=167`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=168`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 3 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -473,7 +474,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 143, and 167 - 24 is how that is accepted.  And an oracle that stops
+reports 144, and 168 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -835,14 +836,30 @@ the table does not name and that the ten counts sum to 88954.  On the plant
 above: `known hard cases: 24/26`, `fuzz: random bytes: 8002/8000`.  Renaming a
 group as well turns the first into `0/26` and names the leftover.
 
+A count still says how many and not which.  `CONT_SAMPLE` is the thirteen
+second bytes the two sampled groups are built from, and it spans ASCII, both
+ends of the continuation range and three lead bytes, which is what makes those
+groups worth running at all.  Replaced with thirteen consecutive continuation
+bytes, so that the counts cannot move: 4368 of the 88954 sequences changed and
+the suite reported 167 passed, 0 failed.  The 72954 structured cases are
+therefore hashed as well as counted, which is `derx`'s answer to a seeded check
+that passed with the seed unwired: compare the generated material, not the
+report about it.  The plant gives `sha256 343c04f34b137149` against the pinned
+`00ace420b15e7470`.
+
+The 16,000 fuzz cases are deliberately outside that digest.  They are pinned by
+their size and their seed, and their bytes come from the host's RNG rather than
+from this file, so hashing them would make the suite a claim about CPython's
+Mersenne Twister on whichever machine runs it.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     167 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    143 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     168 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    144 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -861,7 +878,7 @@ What does come from the machine:
   not about vtparse, and another glibc moves every row of it.  The check is a
   floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `164 passed, 0
+  one `ok - SKIP` line, so its three assertions become `165 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.
