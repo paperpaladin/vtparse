@@ -115,8 +115,10 @@ ok - vtparse struct is 672 bytes, no heap needed
 # ... 16 more ranges ...
 # U+FDC8..U+FDCE  vtparse=1 glibc=-1
 # 65437 agree, 99 differ in 24 ranges, 99.8489% agreement
+# 91 skew (one side has never heard of it), 8 named glibc departures, 0 unexplained
 ok - vtwidth agrees with wcwidth(3) on 65437/65536 BMP codepoints (99.8489%)
 ok - 99 disagreements reported as 24 ranges
+ok - every disagreement is version skew or one of the 1 named departure ranges (0 unexplained)
 ok - vtwidth does not read the locale: BMP width total is 99463 in en_US.UTF-8 and 99463 in C
 
 --- oracle 3: UTF-8 decode and encode vs CPython
@@ -185,15 +187,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-168 passed, 0 failed
+169 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 168 assertions under
+Also `make test-asan` (the same 169 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 168 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 169 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `144 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `145 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -335,7 +337,9 @@ moving the three-byte bound by one code point left 1048575 of 1048576.
 the entire BMP in `en_US.UTF-8`.  Agreement is **65437/65536 = 99.8489%**.  The
 99 disagreements are listed below, under Status, with the reason.  91 of them
 are version skew and 8 are a real difference of opinion about
-U+3248..U+324F.
+U+3248..U+324F.  Each disagreement is classified rather than counted, because
+the rate on its own has room in it for a wrong width: see "A floor wide enough
+to hide 59 wrong widths".
 
 4. A corpus of sequences real programs emit.  `t/corpus_test.c`: 53 cases,
 each asserting an exact event stream including the per-byte `PUT`/`OSC_PUT`
@@ -441,7 +445,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-168/0/0 here, and `144 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+169/0/0 here, and `145 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -465,8 +469,8 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=168`, with the cost of
-each skip beside it (24 for `GraphemeBreakTest.txt`, 3 for a machine with no
+So `t/run.sh` carries the count as a literal, `EXPECT=169`, with the cost of
+each skip beside it (24 for `GraphemeBreakTest.txt`, 4 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
 unlike a red suite, which exits 1.
@@ -474,7 +478,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 144, and 168 - 24 is how that is accepted.  And an oracle that stops
+reports 145, and 169 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -852,14 +856,52 @@ their size and their seed, and their bytes come from the host's RNG rather than
 from this file, so hashing them would make the suite a claim about CPython's
 Mersenne Twister on whichever machine runs it.
 
+### A floor wide enough to hide 59 wrong widths
+
+Oracle 2's pass condition was `agree >= 65536 - 328`, loose on purpose so that
+a glibc built at a different Unicode version does not fail the suite.  The
+disagreement here is 99, so the condition had 229 codepoints of slack in it,
+and a wrong width is a disagreement like any other.
+
+Measured, with 63 codepoints of CJK punctuation (U+3000..U+303E, Wide in both
+tables) made to return 1, of which 59 were not already disagreeing:
+
+```
+# 65378 agree, 158 differ in 26 ranges, 99.7589% agreement
+ok - vtwidth agrees with wcwidth(3) on 65378/65536 BMP codepoints (99.7589%)
+168 passed, 0 failed
+```
+
+A table bug in the most-used block in the table, inside the slack, reported as
+a slightly lower agreement rate.
+
+The disagreements are now classified instead of counted.  A disagreement is
+one of three things: one side says -1, which means that side has never heard
+of the codepoint and is version skew; or it is one of the ranges named in the
+test where glibc departs from `EastAsianWidth.txt`; or both tables claim a
+width and claim different ones, which is the only class that needs explaining
+and must be empty.  Here that is 91 skew, 8 named, 0 unexplained.  The plant
+gives 59 unexplained, each printed with both verdicts.
+
+The new check does not tighten the suite against a glibc upgrade, which is
+what the slack was for: a newer glibc knows more codepoints, and that turns
+skew into agreement, never into an unexplained disagreement.  The named
+departure is matched on the exact (vtparse, glibc) pair, so it cannot absorb a
+defect of ours at the same codepoints: made to return 0 at U+3248..U+324F, all
+eight come out unexplained.
+
+What this oracle still cannot see is a wrong width on any of the 91 skew
+codepoints, because glibc cannot be asked about a character it does not know.
+Those are the generator's self-check against `unicodedata`, and nothing else.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     168 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    144 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     169 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    145 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -875,10 +917,12 @@ What does come from the machine:
   before the run plus a `1 skipped` on the summary line say so.
 - glibc's `wcwidth(3)`, oracle 2.  The disagreement table below is a fact
   about this machine's glibc 2.41 at Unicode 16.0 and the locale it resolved,
-  not about vtparse, and another glibc moves every row of it.  The check is a
-  floor (65,208 of 65,536) for that reason.  Where it would go quiet is a
+  not about vtparse, and another glibc moves every row of it.  The rate is
+  reported against a loose floor (65,208 of 65,536) for that reason, and the
+  check with teeth in it classifies the disagreements instead of counting
+  them.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its three assertions become `165 passed, 0
+  one `ok - SKIP` line, so its four assertions become `165 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

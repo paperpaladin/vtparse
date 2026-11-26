@@ -21,10 +21,33 @@
 
 #define BMP 0x10000
 
+/* Where glibc departs from EastAsianWidth.txt rather than from a different
+ * Unicode version.  U+3248..U+324F (CIRCLED NUMBER TEN ON BLACK SQUARE and
+ * friends) are `3248..324F ; A`, Ambiguous, at 18.0.0 and were at 15.1.0 too;
+ * glibc calls them 2 anyway.  The pair is matched exactly, so a defect of ours
+ * at the same code points lands in the unexplained column instead of being
+ * absorbed by the entry.  See README, "A floor wide enough to hide 59 wrong
+ * widths". */
+static const struct { uint32_t lo, hi; int mine, libc; } departs[] = {
+	{0x3248, 0x324F, 1, 2},
+};
+#define NDEPARTS ((int)(sizeof departs / sizeof departs[0]))
+
+static int is_departure(uint32_t cp, int mine, int libc)
+{
+	int i;
+
+	for (i = 0; i < NDEPARTS; i++)
+		if (cp >= departs[i].lo && cp <= departs[i].hi &&
+		    mine == departs[i].mine && libc == departs[i].libc)
+			return 1;
+	return 0;
+}
+
 int main(void)
 {
 	int agree = 0, differ = 0, cp;
-	int groups = 0;
+	int groups = 0, skew = 0, named = 0, unexplained = 0, said = 0;
 	FILE *f;
 	const char *loc = setlocale(LC_ALL, "en_US.UTF-8");
 
@@ -61,6 +84,30 @@ int main(void)
 			continue;
 		}
 		differ++;
+		/* A disagreement is one of three things, and only the third
+		 * says anything about either table being wrong.  Either one
+		 * side has never heard of the code point (that side says -1,
+		 * which is version skew and has no oracle here, since glibc
+		 * cannot be asked about a character it does not know), or it
+		 * is one of the departures named above, or it is both tables
+		 * claiming a width and claiming different ones. */
+		{
+			int mine = vtwidth((uint32_t)cp);
+			int libc = wcwidth((wchar_t)cp);
+
+			if (mine < 0 || libc < 0)
+				skew++;
+			else if (is_departure((uint32_t)cp, mine, libc))
+				named++;
+			else {
+				unexplained++;
+				if (said < 20) {
+					printf("# unexplained U+%04X vtparse=%d"
+					       " glibc=%d\n", cp, mine, libc);
+					said++;
+				}
+			}
+		}
 		/* Collapse consecutive codepoints with the same (mine, libc)
 		 * verdict into one reported range. */
 		if (cp == 0 ||
@@ -101,6 +148,22 @@ int main(void)
 	   " codepoints (%.4f%%)", agree, BMP, 100.0 * agree / BMP);
 	OK(differ == 0 || groups > 0, "%d disagreements reported as %d ranges",
 	   differ, groups);
+
+	/* The floor above has 229 codepoints of slack in it, deliberately, so
+	 * that a glibc at a different Unicode version does not fail the suite.
+	 * A wrong width fits in that slack: 63 planted at U+3000..U+303E, of
+	 * which 59 were new disagreements, gave "65378 agree, 158 differ" and
+	 * 168 passed, 0 failed.  So the disagreements are classified rather
+	 * than counted, and the only class that needs no explanation is the
+	 * one where both tables claim a width and the widths differ.  That
+	 * class is version-independent in the direction that moves: a newer
+	 * glibc knows more code points, which turns skew into agreement and
+	 * never into an unexplained disagreement. */
+	printf("# %d skew (one side has never heard of it), %d named glibc"
+	       " departures, %d unexplained\n", skew, named, unexplained);
+	OK(unexplained == 0, "every disagreement is version skew or one of the"
+	   " %d named departure ranges (%d unexplained)", NDEPARTS,
+	   unexplained);
 
 	/* A differential oracle cannot see its subject being replaced by its
 	 * own oracle.  Measured: with vtwidth() delegating to wcwidth(), the

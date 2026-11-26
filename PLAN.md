@@ -472,3 +472,22 @@ sanitizer can check and a reviewer cannot.
         The 16000 fuzz cases are outside the digest on purpose: their bytes
         come from the host's RNG, so hashing them would pin CPython's
         Mersenne Twister rather than this file.  EXPECT 168.
+- [x] classify oracle 2's disagreements instead of counting them
+      - why: the pass condition was `agree >= 65536 - 328`, loose so that a
+        glibc at another Unicode version does not fail the suite, and with
+        the disagreement at 99 that left 229 codepoints of slack.  A wrong
+        width fits in it: 63 codepoints of CJK punctuation (U+3000..U+303E,
+        Wide in both tables) made to return 1, 59 of them new disagreements,
+        gave "65378 agree, 158 differ" and 168 passed, 0 failed.  Each
+        disagreement is now one of three classes, and the one where both
+        tables claim a width and the widths differ must be empty: 91 skew, 8
+        named glibc departures, 0 unexplained here, 59 unexplained on the
+        plant.  Still loose against a glibc upgrade, since a newer glibc
+        turns skew into agreement and not into an unexplained disagreement.
+        The named departure matches on the exact pair, so a defect of ours at
+        U+3248..U+324F is not absorbed by it: returning 0 there gives 8
+        unexplained.  EXPECT 169, locale cost 4.
+      - remains: a wrong width on any of the 91 skew codepoints has no oracle
+        here at all, because glibc cannot be asked about a character it does
+        not know.  The generator's own rebuild from `unicodedata` is the only
+        thing that looks at those.
