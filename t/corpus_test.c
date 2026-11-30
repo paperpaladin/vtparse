@@ -228,6 +228,54 @@ static const struct tcase cases[] = {
 {NULL, NULL, 0, NULL}
 };
 
+/* What the corpus has to reach, named here rather than counted.  "53 cases"
+ * says how many and not which: the cases[] table can be reduced to 53 copies
+ * of one SGR sequence and every assertion in this file still passes, because
+ * each case is only ever compared with its own expectation and the only thing
+ * written down about the collection is its size.
+ *
+ * So the constructs are a list of their own, with the token each one shows up
+ * as in the notation at the top of this file and the number of cases that
+ * reach it as a floor.  The floors are the measured counts, so adding a case
+ * never breaks one and deleting a case that carried a construct does.
+ * Deliberately not derived from the cases[] table beside it: a required list
+ * read off the thing it is meant to require requires whatever that thing
+ * happens to hold. */
+static const struct { const char *what, *tok; int floor; } needed[] = {
+	{"PRINT",				"p:",			16},
+	{"EXECUTE",				"x:",			 7},
+	{"ESC_DISPATCH",			"E:",			 8},
+	{"CSI_DISPATCH",			"C:",			28},
+	{"HOOK, the start of a DCS",		"H:",			 4},
+	{"UNHOOK with its PUT count",		"U/",			 3},
+	{"OSC_START",				"O{",			 5},
+	{"OSC_END with its OSC_PUT count",	"}O/",			 4},
+	{"an omitted parameter",		"[-1",			 1},
+	{"the 9999 clamp",			"9999",			 1},
+	{"parameters past the sixteenth",	"+4]",			 1},
+	{"U+FFFD from ill-formed UTF-8",	"p:FFFD",		 2},
+	{"a CSI left pending at end of input",	"@CSI_PARAM",		 1},
+	{"a DCS left pending at end of input",	"@DCS_PASSTHROUGH",	 1},
+	{"an OSC left open at end of input",	"@OSC_STRING",		 1},
+};
+#define NNEEDED ((int)(sizeof needed / sizeof needed[0]))
+
+static void needed_constructs(void)
+{
+	const struct tcase *c;
+	int k;
+
+	for (k = 0; k < NNEEDED; k++) {
+		int n = 0;
+
+		for (c = cases; c->name; c++)
+			if (strstr(c->want, needed[k].tok))
+				n++;
+		OK(n >= needed[k].floor, "the corpus reaches %s in its %d cases"
+		   " or more (%d)", needed[k].what, needed[k].floor, n);
+	}
+}
+
 /* Widths are a separate oracle (t/width_diff.c); these few are the spot checks
  * that the table is wired up at all. */
 static void width_spots(void)
@@ -297,6 +345,7 @@ int main(void)
 	   CORPUS_CASES, ncases);
 	OK(bytewise_ok == ncases, "vtparse_push_byte matches vtparse_push on"
 	   " all %d cases", ncases);
+	needed_constructs();
 	width_spots();
 
 	/* Hard invariant: the struct is self-contained, so a parser can live on

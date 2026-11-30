@@ -92,6 +92,9 @@ ok - 8-bit mode treats UTF-8 bytes as two GR graphics
 ok - the CLI golden input, expected by hand
 ok - the corpus holds its 53 cases (found 53)
 ok - vtparse_push_byte matches vtparse_push on all 53 cases
+ok - the corpus reaches PRINT in its 16 cases or more (16)
+# ... one line per required construct ...
+ok - the corpus reaches an OSC left open at end of input in its 1 cases or more (1)
 ok - width 'a' == 1
 ok - width U+0301 combining acute == 0
 ok - width U+65E5 CJK == 2
@@ -187,15 +190,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-169 passed, 0 failed
+184 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 169 assertions under
+Also `make test-asan` (the same 184 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 169 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 184 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `145 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `160 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -344,7 +347,9 @@ to hide 59 wrong widths".
 4. A corpus of sequences real programs emit.  `t/corpus_test.c`: 53 cases,
 each asserting an exact event stream including the per-byte `PUT`/`OSC_PUT`
 counts, and each replayed a second time one byte at a time to prove the chunking
-does not matter.
+does not matter.  Fifteen constructs are named in the file and required by
+name, because the size of the corpus is not a statement about what is in it:
+see "53 copies of one case are still 53 cases".
 
 5. The Unicode Consortium's `GraphemeBreakTest.txt`.  `t/grapheme_test.c`
 runs all **853/853** cases of the 18.0.0 conformance file, which is
@@ -445,7 +450,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-169/0/0 here, and `145 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+184/0/0 here, and `160 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -469,7 +474,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=169`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=184`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 4 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -478,7 +483,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 145, and 169 - 24 is how that is accepted.  And an oracle that stops
+reports 160, and 184 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -894,14 +899,44 @@ What this oracle still cannot see is a wrong width on any of the 91 skew
 codepoints, because glibc cannot be asked about a character it does not know.
 Those are the generator's self-check against `unicodedata`, and nothing else.
 
+### 53 copies of one case are still 53 cases
+
+Oracle 4's size is pinned, for the reason the comment beside it gives: without
+it, emptying `cases[]` reported "matches on all 0 cases" and 46 passed.  What
+the size does not say is what is in the corpus.  Each case is compared with its
+own expectation and with nothing else, so the collection has no property under
+test beyond how many members it has.
+
+Measured, with the three DCS cases replaced by copies of an SGR case, leaving
+53:
+
+```
+ok - the corpus holds its 53 cases (found 53)
+169 passed, 0 failed
+```
+
+A corpus with no `HOOK`, no `UNHOOK` and no DCS left pending, scoring full
+marks.  This is the same shape as the per-rule floors in oracle 5, one oracle
+along.
+
+Fifteen constructs are now listed in `t/corpus_test.c` by name, each with the
+token it appears as in that file's notation and the number of cases that reach
+it as a floor.  The floors are measured counts, so adding a case never breaks
+one and deleting a case that carried a construct does.  The list is written
+out rather than derived from `cases[]`, because a required list read off the
+thing it is meant to require requires whatever that thing happens to hold,
+which is `zstdf`'s 45 tautological requirements.  On the plant above, four go
+red and name themselves: `ESC_DISPATCH` at 6 of 8, `HOOK` at 1 of 4, `UNHOOK`
+at 1 of 3, and a DCS left pending at 0 of 1.
+
 ### What a fresh clone gets
 
 Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     169 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    145 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     184 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    160 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -922,7 +957,7 @@ What does come from the machine:
   check with teeth in it classifies the disagreements instead of counting
   them.  Where it would go quiet is a
   machine with no UTF-8 locale at all: `t/width_diff.c` then returns after
-  one `ok - SKIP` line, so its four assertions become `165 passed, 0
+  one `ok - SKIP` line, so its four assertions become `180 passed, 0
   failed, 1 skipped` with no banner anywhere.  That path is unreached here, because `C.UTF-8` is built into glibc and
   `LOCPATH` does not hide it, so it is a reading of the code and not a
   measurement.

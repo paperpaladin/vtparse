@@ -491,3 +491,15 @@ sanitizer can check and a reviewer cannot.
         here at all, because glibc cannot be asked about a character it does
         not know.  The generator's own rebuild from `unicodedata` is the only
         thing that looks at those.
+- [x] require oracle 4's constructs by name, not just its size
+      - why: "the corpus holds its 53 cases" says how many and not which, and
+        each case is compared with its own expectation and nothing else, so
+        the collection has no property under test beyond its size.  Measured
+        with the three DCS cases replaced by copies of an SGR case, leaving
+        53: 169 passed, 0 failed, over a corpus with no HOOK, no UNHOOK and
+        no DCS left pending.  Fifteen constructs are listed in
+        `t/corpus_test.c` now, each with the token it appears as and the
+        number of cases reaching it as a floor, written out rather than
+        derived from `cases[]`, which is zstdf's 45 tautological
+        requirements.  Four go red on the plant: ESC_DISPATCH 6 of 8, HOOK 1
+        of 4, UNHOOK 1 of 3, a DCS left pending 0 of 1.  EXPECT 184.
