@@ -687,6 +687,17 @@ The flag lives in `step()` rather than in `vtparse_lookup()`, which stays the
 published table and nothing else, so oracle 1 keeps reading the machine the
 table describes.
 
+Both of those invocations were `./vtparse -b | grep -q`, which takes grep's
+status and not the parser's.  That is the defect the golden block forty lines
+above had and had fixed, in the same file, where `cli_rc` is read on its own
+line; the fix did not travel to the block below it.  It matters here and not
+only in principle, because these two runs are the only place in the suite that
+exercises the opt-in mode: with `return osc_bel ? 3 : 0` at the end of
+`main()`, so that the `-b` run prints the whole answer and then exits 3, both
+lines passed and the suite reported 184 passed, 0 failed.  The output is
+captured and the status read before the grep now, and the failing line names
+the status.
+
 ### A file nothing wrote this run
 
 `t/width_diff.out` is the range list under Status, written by oracle 2 so

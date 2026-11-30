@@ -181,23 +181,36 @@ if [ -z "$PLANT" ]; then
 			"the tmux entry's title strings, so 2 assertions"\
 			"about the BEL terminator are absent"
 	else
-		if printf '%s' "$osc_in" | ./vtparse -b \
+		# The status is read here for the reason it is read in the
+		# golden block above: a `cmd | grep -q` takes grep's status, so
+		# a CLI that printed the whole answer and then died counted as
+		# agreement.  That was fixed where it was found and not two
+		# blocks further down, and the two invocations here are the
+		# only ones in the suite that run the opt-in BEL mode, which
+		# the golden check does not exercise at all.  Measured with
+		# `return osc_bel ? 3 : 0` at the end of main(): both lines
+		# below passed, 184 passed, 0 failed.
+		bel_out=$(printf '%s' "$osc_in" | ./vtparse -b)
+		bel_rc=$?
+		if [ "$bel_rc" -eq 0 ] && printf '%s\n' "$bel_out" \
 				| grep -q 'OSC_END payload="0;win"'; then
 			say "ok - terminfo's tsl + fsl closes an OSC with"\
 				"p.osc_bel set"
 		else
 			say "not ok - terminfo's tsl + fsl did not close an OSC"\
-				"with p.osc_bel set"
+				"with p.osc_bel set (vtparse -b exited $bel_rc)"
 		fi
 		# And the default is still the published machine: the same
 		# bytes leave the parser inside the string.
-		if printf '%s' "$osc_in" | ./vtparse \
+		def_out=$(printf '%s' "$osc_in" | ./vtparse)
+		def_rc=$?
+		if [ "$def_rc" -eq 0 ] && printf '%s\n' "$def_out" \
 				| grep -q 'EOF state=OSC_STRING'; then
 			say "ok - the same bytes leave the default parser in"\
 				"OSC_STRING, as the table says"
 		else
 			say "not ok - the same bytes did not leave the default"\
-				"parser in OSC_STRING"
+				"parser in OSC_STRING (vtparse exited $def_rc)"
 		fi
 	fi
 fi

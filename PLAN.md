@@ -503,3 +503,14 @@ sanitizer can check and a reviewer cannot.
         derived from `cases[]`, which is zstdf's 45 tautological
         requirements.  Four go red on the plant: ESC_DISPATCH 6 of 8, HOOK 1
         of 4, UNHOOK 1 of 3, a DCS left pending 0 of 1.  EXPECT 184.
+- [x] read the parser's exit status in the terminfo block too
+      - why: both invocations there were `./vtparse -b | grep -q`, which takes
+        grep's status.  That is the defect the CLI golden block forty lines
+        above had and had fixed, with `cli_rc` on its own line; the fix did
+        not travel inside the one file.  These two runs are the only place in
+        the suite that exercises the opt-in BEL mode, so the gap was not
+        covered by the golden check either.  Measured with
+        `return osc_bel ? 3 : 0` at the end of `main()`, which prints the
+        whole answer and then exits 3: both lines passed, 184 passed, 0
+        failed.  The output is captured and the status read before the grep
+        now, and a failing line names the status.  No count change.
