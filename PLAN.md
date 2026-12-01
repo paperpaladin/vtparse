@@ -230,6 +230,24 @@ sanitizer can check and a reviewer cannot.
       - why: a per-sequence agree/differ matrix against three implementations
         is a far stronger claim than "it matches a published table", and it
         turns every divergence in the Status list into a measured number.
+      - probed, 30 November, so the next session does not have to: none of
+        `xterm`, `foot`, `alacritty`, `kitty`, `st`, `vttest`, `tmux` or
+        `screen` is installed, and there is no display.  `apt-cache policy`
+        has all of them as candidates (tmux 3.5a-3, xterm 398-1, vttest
+        2.7+20241208-1, foot 1.21.0-2, alacritty 0.15.1-3, xvfb
+        2:21.1.16-1.3+deb13u4).  `libvte-2.91-0` IS installed, and its
+        parser is not reachable without a GtkWidget and a display, so it is
+        not a route.
+      - the route that needs no root, on `sha2`'s precedent of unpacking
+        qemu-user with `apt-get download` plus `dpkg-deb -x`: tmux is a
+        terminal emulator with a screen model that runs headless.
+        `tmux new-session -d`, write the bytes into the pane, then
+        `capture-pane -p -e`, which prints the pane's contents WITH the
+        attributes it believes are set.  That answers the one question this
+        repository most wants an outside opinion on, whether a real terminal
+        accepts `CSI 38:2::10:20:30 m`, and it answers it for the sub-param
+        item above as well.  Not attempted here; unpacking it and driving one
+        sequence through it is the first slice.
 - [ ] replace the if/switch lookup with a generated `uint8_t[14][256]` table and
       benchmark both
       - why: the branch chain is the one performance shortcut in the hot path
