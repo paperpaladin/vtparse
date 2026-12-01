@@ -9,7 +9,8 @@
  *   x:XX          EXECUTE, byte in hex
  *   E:<i><f>      ESC_DISPATCH, intermediates then final
  *   C:<i><f>[p;p] CSI_DISPATCH, intermediates, final, parameters
- *                 (-1 is an omitted parameter; "+n" means n were dropped)
+ *                 (-1 is an omitted parameter; "+n" means n were dropped;
+ *                  a sub-parameter follows a colon rather than a semicolon)
  *   H:<i><f>[p;p] HOOK (start of a DCS)
  *   U/n=<s>       UNHOOK after n PUT events, with the payload
  *   O{            OSC_START
@@ -48,7 +49,8 @@ static void add_seq(vtparse *p, char kind, uint32_t ch)
 		add("%c", p->intermediates[i]);
 	add("%c[", (char)ch);
 	for (i = 0; i < p->nparams; i++)
-		add("%s%d", i ? ";" : "", p->params[i]);
+		add("%s%d", !i ? "" :
+		    (p->subparam & (1u << i)) ? ":" : ";", p->params[i]);
 	if (p->nparams_seen > p->nparams)
 		add("+%d", p->nparams_seen - p->nparams);
 	add("]");
@@ -102,6 +104,8 @@ struct tcase {
 	const char *in;		/* NUL-free, so a C string is enough */
 	int utf8;
 	const char *want;
+	int sub;		/* p.csi_subparams; appended so the 53 cases
+				 * written before it need no edit */
 };
 
 static const struct tcase cases[] = {
@@ -114,9 +118,34 @@ static const struct tcase cases[] = {
 	"C:m[38;2;10;20;30] @GROUND"},
 /* The DEC table sends any CSI containing 3A to CSI_IGNORE, so the ECMA-48
  * colon form of SGR -- which modern terminals do accept -- is swallowed whole.
- * This is the single biggest divergence from real terminals; see README. */
+ * That is still what the default parser does, and p.csi_subparams is the
+ * opt-out; see README. */
 {"SGR colon form is dropped (CSI_IGNORE)", "\033[38:2::10:20:30m", 0,
 	"@GROUND"},
+/* --- sub-parameters, p.csi_subparams set --------------------------------- */
+/* The colon closes a parameter the way ';' does and marks the next one as a
+ * sub-parameter of it, so the empty field in the five-part form arrives as an
+ * omitted parameter rather than vanishing.  tmux accepts the first five of
+ * these and refuses the three after them; see README "Oracle 6". */
+{"SGR truecolour, the five-part colon form", "\033[38:2::10:20:30m", 0,
+	"C:m[38:2:-1:10:20:30] @GROUND", 1},
+{"SGR truecolour, the four-part colon form", "\033[38:2:10:20:30m", 0,
+	"C:m[38:2:10:20:30] @GROUND", 1},
+{"SGR indexed colour, colon form", "\033[38:5:9m", 0,
+	"C:m[38:5:9] @GROUND", 1},
+{"curly underline (SGR 4:3)", "\033[4:3m", 0, "C:m[4:3] @GROUND", 1},
+{"underline colour (SGR 58)", "\033[58:2::1:2:3m", 0,
+	"C:m[58:2:-1:1:2:3] @GROUND", 1},
+{"colons and semicolons in one sequence", "\033[1;38:5:9;4m", 0,
+	"C:m[1;38:5:9;4] @GROUND", 1},
+/* A leading colon is a sub-parameter of an omitted parameter.  No terminal
+ * was measured for this one: it is what the rule says, not what anything
+ * does. */
+{"a leading colon", "\033[:1m", 0, "C:m[-1:1] @GROUND", 1},
+/* The flag is CSI-only.  A colon in a DCS parameter string still poisons the
+ * sequence, because nothing outside was measured for DCS sub-parameters. */
+{"a colon in a DCS still ignores, even with the flag set", "\033P1:2q", 0,
+	"@DCS_IGNORE", 1},
 /* --- cursor movement ----------------------------------------------------- */
 {"CUP absolute", "\033[10;20H", 0, "C:H[10;20] @GROUND"},
 {"CUU default param", "\033[A", 0, "C:A[] @GROUND"},
@@ -257,6 +286,8 @@ static const struct { const char *what, *tok; int floor; } needed[] = {
 	{"a CSI left pending at end of input",	"@CSI_PARAM",		 1},
 	{"a DCS left pending at end of input",	"@DCS_PASSTHROUGH",	 1},
 	{"an OSC left open at end of input",	"@OSC_STRING",		 1},
+	{"a CSI sub-parameter",			":5:9",			 2},
+	{"an omitted sub-parameter",		":-1:",			 2},
 };
 #define NNEEDED ((int)(sizeof needed / sizeof needed[0]))
 
@@ -303,6 +334,7 @@ static void render(const struct tcase *c, int bytewise)
 	out[0] = '\0';
 	nput = 0;
 	vtparse_init(&p, on_event, NULL, c->utf8);
+	p.csi_subparams = c->sub;
 	if (bytewise) {
 		for (i = 0; i < n; i++)
 			vtparse_push_byte(&p, (unsigned char)c->in[i]);
@@ -317,7 +349,7 @@ int main(void)
 {
 	const struct tcase *c;
 	int bytewise_ok = 0, ncases = 0;
-#define CORPUS_CASES 53
+#define CORPUS_CASES 61
 
 	for (c = cases; c->name; c++) {
 		char whole[sizeof(out)];
@@ -355,11 +387,11 @@ int main(void)
 	/* The bound above is the invariant and has 1376 bytes of room in it,
 	 * which is where a buffer can be added without anything saying so:
 	 * with a 256-byte field appended to the struct it still passes, and
-	 * README.md goes on quoting 672 in two places.  So the size is also
-	 * written down.  672 is a fact about this ABI (LP64, x86-64) and not
+	 * README.md goes on quoting 680 in two places.  So the size is also
+	 * written down.  680 is a fact about this ABI (LP64, x86-64) and not
 	 * about the source, so a machine that pads differently has to move the
 	 * literal; the measured value is in the line either way. */
-	OK(sizeof(vtparse) == 672, "and it is the %d bytes README.md quotes"
-	   " (%zu on this ABI)", 672, sizeof(vtparse));
+	OK(sizeof(vtparse) == 680, "and it is the %d bytes README.md quotes"
+	   " (%zu on this ABI)", 680, sizeof(vtparse));
 	return tap_fail;
 }

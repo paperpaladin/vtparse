@@ -64,8 +64,11 @@ static void seq_detail(vtparse *p)
 	printf(" inter=");
 	quote((const char *)p->intermediates, (size_t)p->nintermediates);
 	printf(" params=[");
+	/* A sub-parameter is printed after a colon rather than a comma, so the
+	 * line reads the way the bytes did. */
 	for (i = 0; i < p->nparams; i++)
-		printf("%s%d", i ? "," : "", p->params[i]);
+		printf("%s%d", !i ? "" :
+		       (p->subparam & (1u << i)) ? ":" : ",", p->params[i]);
 	printf("]");
 	if (p->nparams_seen > p->nparams)
 		printf(" +%d-ignored", p->nparams_seen - p->nparams);
@@ -138,7 +141,7 @@ static void run(vtparse *p, FILE *f)
 int main(int argc, char **argv)
 {
 	vtparse p;
-	int utf8 = 0, osc_bel = 0, i, nfiles = 0;
+	int utf8 = 0, osc_bel = 0, subp = 0, i, nfiles = 0;
 
 	for (i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "-u") || !strcmp(argv[i], "--utf8")) {
@@ -148,11 +151,16 @@ int main(int argc, char **argv)
 			   !strcmp(argv[i], "--osc-bel")) {
 			osc_bel = 1;
 			argv[i] = NULL;
+		} else if (!strcmp(argv[i], "-s") ||
+			   !strcmp(argv[i], "--subparams")) {
+			subp = 1;
+			argv[i] = NULL;
 		} else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
 			fprintf(stderr,
-				"usage: vtparse [-u] [-b] [file...]\n"
+				"usage: vtparse [-u] [-b] [-s] [file...]\n"
 				"  -u, --utf8     decode ground-state bytes >= 0x80 as UTF-8\n"
 				"  -b, --osc-bel  let BEL close an OSC string, as xterm does\n"
+				"  -s, --subparams  read a colon in a CSI as a sub-parameter\n"
 				"Reads stdin when no file is given.  Prints one event per line.\n"
 				"Unicode %s width tables.\n",
 				vtwidth_unicode_version());
@@ -163,6 +171,7 @@ int main(int argc, char **argv)
 	}
 	vtparse_init(&p, on_event, NULL, utf8);
 	p.osc_bel = osc_bel;
+	p.csi_subparams = subp;
 	if (!nfiles) {
 		run(&p, stdin);
 	} else {

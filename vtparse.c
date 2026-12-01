@@ -236,6 +236,7 @@ static void clear_seq(vtparse *p)
 {
 	p->nparams = 0;
 	p->nparams_seen = 0;
+	p->subparam = 0;
 	p->cur = -1;
 	p->param_overflow = 0;
 	p->nintermediates = 0;
@@ -399,6 +400,22 @@ static void step(vtparse *p, unsigned char b)
 	if (p->osc_bel && b == 0x07 && p->state == VTPARSE_OSC_STRING) {
 		state_exit(p, p->state, b);
 		p->state = VTPARSE_GROUND;
+		return;
+	}
+	/* The second opt-in departure: a colon separates parameter sub-strings
+	 * instead of poisoning the sequence.  It behaves exactly as ';' does,
+	 * closing the parameter being accumulated, and additionally marks the
+	 * one that follows as a sub-parameter of it.  The table's cells for
+	 * (CSI_ENTRY, 3A) and (CSI_PARAM, 3A) both go to CSI_IGNORE; the
+	 * replacement is the cell ';' has in the same two states, which is
+	 * param-and-go-to-CSI_PARAM.  Neither state has an entry or an exit
+	 * action, so there is nothing to run around the move. */
+	if (p->csi_subparams && b == 0x3A &&
+	    (p->state == VTPARSE_CSI_ENTRY || p->state == VTPARSE_CSI_PARAM)) {
+		push_param(p);
+		if (p->nparams < VTPARSE_MAX_PARAMS)
+			p->subparam |= (uint16_t)(1u << p->nparams);
+		p->state = VTPARSE_CSI_PARAM;
 		return;
 	}
 	vtparse_lookup(p->state, b, &a, &next, &trans);

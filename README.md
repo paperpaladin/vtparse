@@ -28,6 +28,7 @@ ok - prefix 11 reaches DCS_IGNORE (got DCS_IGNORE)
 ok - prefix 12 reaches OSC_STRING (got OSC_STRING)
 ok - prefix 13 reaches SOS_PM_APC_STRING (got SOS_PM_APC_STRING)
 ok - 3584 (state,byte) pairs enumerated (14 states x 256)
+ok - p.csi_subparams changes 2 of the 3584 cells, 0 of them outside the two CSI colon cells
 ok - published table is total: 3584/3584 cells defined
 ok - vtparse_lookup matches the published table: 3584/3584 pairs
 ok - live parser state transitions match: 3584/3584 pairs
@@ -43,6 +44,14 @@ ok - SGR explicit 0 differs from absent
 ok - SGR 256-colour
 ok - SGR truecolour (semicolon form)
 ok - SGR colon form is dropped (CSI_IGNORE)
+ok - SGR truecolour, the five-part colon form
+ok - SGR truecolour, the four-part colon form
+ok - SGR indexed colour, colon form
+ok - curly underline (SGR 4:3)
+ok - underline colour (SGR 58)
+ok - colons and semicolons in one sequence
+ok - a leading colon
+ok - a colon in a DCS still ignores, even with the flag set
 ok - CUP absolute
 ok - CUU default param
 ok - CUP with omitted first param
@@ -90,8 +99,8 @@ ok - UTF-8 escape sequence still parses
 ok - UTF-8 truncated char followed by ESC
 ok - 8-bit mode treats UTF-8 bytes as two GR graphics
 ok - the CLI golden input, expected by hand
-ok - the corpus holds its 53 cases (found 53)
-ok - vtparse_push_byte matches vtparse_push on all 53 cases
+ok - the corpus holds its 61 cases (found 61)
+ok - vtparse_push_byte matches vtparse_push on all 61 cases
 ok - the corpus reaches PRINT in its 16 cases or more (16)
 # ... one line per required construct ...
 ok - the corpus reaches an OSC left open at end of input in its 1 cases or more (1)
@@ -104,8 +113,8 @@ ok - width U+001B ESC == -1
 ok - width U+200B zero width space == 0
 ok - width U+1160 hangul jamo medial == 0
 ok - width above U+10FFFF == -1
-ok - vtparse struct is 672 bytes, no heap needed
-ok - and it is the 672 bytes README.md quotes (672 on this ABI)
+ok - vtparse struct is 680 bytes, no heap needed
+ok - and it is the 680 bytes README.md quotes (680 on this ABI)
 
 --- oracle 2: width vs libc wcwidth(3) over the BMP
 # locale=en_US.UTF-8, vtparse table Unicode 18.0.0
@@ -191,15 +200,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-185 passed, 0 failed
+196 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 185 assertions under
+Also `make test-asan` (the same 196 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 185 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 196 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `161 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `172 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -451,7 +460,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-185/0/0 here, and `161 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+196/0/0 here, and `172 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -475,7 +484,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=185`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=196`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 4 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -484,7 +493,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 161, and 185 - 24 is how that is accepted.  And an oracle that stops
+reports 172, and 196 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -954,19 +963,19 @@ agree >= 65536 - 328         229 codepoints of slack, hid 59 wrong widths.
 53 corpus cases              met by 53 copies of one case.  Now 15 constructs
                              required by name.
 88954 generated sequences    met by a reshaped sample.  Now a sha256 as well.
-sizeof(vtparse) < 2048       1376 bytes of room.  Now the 672 is written down
+sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
                              too, because the README quotes it twice.
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=185                   a count of ok lines.  Left, and see below.
+EXPECT=196                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 185 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 196 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
@@ -984,8 +993,8 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     185 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    161 passed, 0 failed, 1 skipped
+clone, the UCD host mount present     196 passed, 0 failed
+clone, VTPARSE_UCD set to an empty    172 passed, 0 failed, 1 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -1019,11 +1028,21 @@ What does come from the machine:
 
 ## What does not work
 
-- `SGR` with colon sub-parameters is silently dropped.  The published table
-  routes any CSI containing `3A` to CSI_IGNORE, so `CSI 38:2::10:20:30 m`: the
-  ECMA-48 colon form of 24-bit colour, which every modern terminal accepts,
-  produces no event at all.  The semicolon form works.  This is the single worst
-  divergence from reality in the library, and it is faithful to the table.
+- `SGR` with colon sub-parameters is dropped unless you ask for it.  The
+  published table routes any CSI containing `3A` to CSI_IGNORE, so
+  `CSI 38:2::10:20:30 m`, the colon form of 24-bit colour, produces no event
+  at all by default.  `p.csi_subparams = 1` after `vtparse_init()`, or `-s` on
+  the CLI, makes the colon close a parameter the way `;` does and mark the one
+  after it as a sub-parameter of it, so that sequence dispatches with
+  `params=[38,2,-1,10,20,30]` and `subparam` naming the last five.  The empty
+  field arrives as `-1`, an omitted parameter, rather than disappearing.  Off
+  by default, like `p.osc_bel`, because the table is what oracle 1 reads; it
+  moves two of the 3584 cells and that count is asserted.  The flag is CSI
+  only: a colon in a DCS parameter string still poisons the sequence, because
+  no terminal here was measured for DCS sub-parameters.
+  Still missing: nothing interprets the parameters.  `vtparse` reports that
+  `38` was followed by three sub-parameters and says nothing about colour, so a
+  consumer still writes the SGR interpreter itself.
 - BEL does not terminate an OSC unless you ask for it.  `OSC 0 ; title BEL`,
   which is how essentially every shell prompt sets the window title, leaves
   the default parser in OSC_STRING forever, because the table says C0
@@ -1156,7 +1175,7 @@ a parser.  The engine around it is twenty lines: look up the cell, and if it is 
 transition run the old state's exit action, the cell's action, then the new
 state's entry action, in that order, because that is the order the spec gives.
 
-Everything lives in the `vtparse` struct: 672 bytes (asserted, not just
+Everything lives in the `vtparse` struct: 680 bytes (asserted, not just
 printed; see "Every threshold in the suite, and what it can still miss"),
 stack-allocatable, no
 pointers to anything it does not own except the user's callback and cookie.  The

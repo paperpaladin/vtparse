@@ -259,8 +259,8 @@ static void rec(vtparse *p, vtparse_action a, uint32_t ch)
 /* Drive the prefix for st and then b, and report where that left the parser
  * and what reached the callback.  Used by the osc_bel census at the end of
  * main(); the main loop is spelled out inline because it compares more. */
-static vtparse_state drive(int st, int b, int osc_bel, vtparse_action *acts,
-			   int *nacts)
+static vtparse_state drive(int st, int b, int osc_bel, int subp,
+			   vtparse_action *acts, int *nacts)
 {
 	vtparse p;
 
@@ -268,6 +268,7 @@ static vtparse_state drive(int st, int b, int osc_bel, vtparse_action *acts,
 	vtparse_push(&p, (const unsigned char *)prefix[st],
 		     strlen(prefix[st]));
 	p.osc_bel = osc_bel;
+	p.csi_subparams = subp;
 	nseen = 0;
 	vtparse_push_byte(&p, (unsigned char)b);
 	memcpy(acts, seen, sizeof seen);
@@ -650,13 +651,12 @@ int main(void)
 	OK(census_sum == pairs, "the census accounts for every cell: %d of %d"
 	   " (a name listed twice would not)", census_sum, pairs);
 
-	/* The opt-in BEL mode is the library's one deliberate departure from
-	 * the published table, so what this oracle can say about it is how
-	 * large the departure is.  Drive every cell twice, with p.osc_bel
-	 * clear and set, and count the cells where the state the parser lands
-	 * in or the callbacks it emits differ.  Exactly one may: OSC_STRING
-	 * plus 07.  Without this the flag could quietly move anything,
-	 * because every other check here runs with it clear. */
+	/* The opt-in modes are the library's deliberate departures from the
+	 * published table, so what this oracle can say about them is how large
+	 * each departure is.  Drive every cell twice, with the flag clear and
+	 * set, and count the cells where the state the parser lands in or the
+	 * callbacks it emits differ.  Without this a flag could quietly move
+	 * anything, because every other check here runs with both clear. */
 	{
 		int changed = 0, elsewhere = 0;
 
@@ -666,8 +666,8 @@ int main(void)
 				int n0, n1;
 				vtparse_state s0, s1;
 
-				s0 = drive(st, b, 0, a0, &n0);
-				s1 = drive(st, b, 1, a1, &n1);
+				s0 = drive(st, b, 0, 0, a0, &n0);
+				s1 = drive(st, b, 1, 0, a1, &n1);
 				if (s0 == s1 && n0 == n1 &&
 				    !memcmp(a0, a1, (size_t)n0 * sizeof a0[0]))
 					continue;
@@ -684,6 +684,42 @@ int main(void)
 		OK(changed == 1 && elsewhere == 0, "p.osc_bel changes %d of the"
 		   " %d cells, %d of them outside (OSC_STRING, 07)", changed,
 		   pairs, elsewhere);
+	}
+	/* Same question for p.csi_subparams, which may move exactly two:
+	 * (CSI_ENTRY, 3A) and (CSI_PARAM, 3A), both out of CSI_IGNORE and
+	 * into CSI_PARAM.  The DCS pair at the same byte must NOT move, and
+	 * that is the half worth having: a colon rule written one level too
+	 * high would catch DCS_ENTRY and DCS_PARAM as well, and nothing else
+	 * in this suite looks at DCS parameter bytes with the flag set. */
+	{
+		int changed = 0, elsewhere = 0;
+
+		for (st = 0; st < VTPARSE_NSTATES; st++) {
+			for (b = 0; b < 256; b++) {
+				vtparse_action a0[8], a1[8];
+				int n0, n1;
+				vtparse_state s0, s1;
+
+				s0 = drive(st, b, 0, 0, a0, &n0);
+				s1 = drive(st, b, 0, 1, a1, &n1);
+				if (s0 == s1 && n0 == n1 &&
+				    !memcmp(a0, a1, (size_t)n0 * sizeof a0[0]))
+					continue;
+				changed++;
+				if (b == 0x3A && (st == S(CSI_ENTRY) ||
+						  st == S(CSI_PARAM)) &&
+				    s1 == VTPARSE_CSI_PARAM)
+					continue;
+				elsewhere++;
+				printf("# csi_subparams changed %s + %02X:"
+				       " %s to %s\n", vtparse_state_name(st), b,
+				       vtparse_state_name(s0),
+				       vtparse_state_name(s1));
+			}
+		}
+		OK(changed == 2 && elsewhere == 0, "p.csi_subparams changes %d"
+		   " of the %d cells, %d of them outside the two CSI colon"
+		   " cells", changed, pairs, elsewhere);
 	}
 
 	for (i = 0; i < NBOXCENSUS; i++)

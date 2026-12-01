@@ -197,6 +197,22 @@ sanitizer can check and a reviewer cannot.
       - why: the published table predates ECMA-48 colon sub-parameters, and
         truecolour in the colon form is now common enough that silently
         dropping it is the worst failure mode in the library.
+      - landed: `p.csi_subparams = 1`, `-s` on the CLI, off by default.  A
+        colon closes the parameter being accumulated the way `;` does and
+        sets a bit in the new `subparam` mask for the one that follows, so
+        `CSI 38:2::10:20:30 m` dispatches with params [38,2,-1,10,20,30] and
+        five of the six marked.  In `step()` and not in `vtparse_lookup()`,
+        so oracle 1 still reads the published machine; it moves exactly two
+        of the 3584 cells, (CSI_ENTRY, 3A) and (CSI_PARAM, 3A), and
+        `t/table_test.c` counts that the same way it counts `osc_bel`'s one.
+        Eight corpus cases.  Two plants: the rule extended to DCS_ENTRY and
+        DCS_PARAM gives 194 passed, 4 failed with the cell census naming
+        "4 of the 3584 cells, 2 of them outside"; the mask bit set on
+        `nparams - 1` instead fails all seven dispatching cases.
+      - remains: the oracle.  Nothing here yet says a real terminal accepts
+        the colon form, so the eight expectations are a transcription of the
+        sub-parameter rule and not a comparison.  The tmux route below is the
+        next commit, and until it lands this item stays open.
 - [x] an opt-in BEL-terminates-OSC mode
       - why: every shell prompt on earth sets its title with
         `OSC 0 ; title BEL`, and the strict table leaves the parser stuck in

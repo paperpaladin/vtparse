@@ -119,6 +119,10 @@ struct vtparse {
 
 	/* Current sequence, valid during *_DISPATCH / HOOK callbacks. */
 	int32_t params[VTPARSE_MAX_PARAMS];
+	/* Bit i is set when params[i] arrived after a colon, which makes it a
+	 * sub-parameter of the parameter before it.  Only ever non-zero with
+	 * csi_subparams set; see below. */
+	uint16_t subparam;
 	int nparams;		/* number stored, <= VTPARSE_MAX_PARAMS */
 	int32_t cur;		/* param being accumulated; -1 = no digits yet */
 	int nparams_seen;	/* number that arrived, may exceed the above */
@@ -149,6 +153,21 @@ struct vtparse {
 	 * exactly one of the 3584 cells, which t/table_test.c counts.  BEL
 	 * anywhere else, including inside a DCS payload, is untouched. */
 	int osc_bel;
+
+	/* Opt-in: a colon (0x3A) inside a CSI separates parameter
+	 * sub-strings, so `CSI 38:2::10:20:30 m` dispatches with six
+	 * parameters and the subparam mask above saying which five of them
+	 * are sub-parameters.  The published table predates that and sends
+	 * any CSI containing a colon to CSI_IGNORE, dropping the whole
+	 * sequence, which is how truecolour in the colon form disappears.
+	 *
+	 * Off by default and implemented in step(), not in vtparse_lookup(),
+	 * for the same reason osc_bel is: the table stays the table.  It
+	 * changes two of the 3584 cells, (CSI_ENTRY, 3A) and (CSI_PARAM, 3A),
+	 * which t/table_test.c counts.  The colon is untouched everywhere
+	 * else, DCS included, because this says nothing about DCS parameters
+	 * and no terminal was measured for them. */
+	int csi_subparams;
 };
 
 /* Init.  utf8 != 0 routes ground-state bytes >= 0x80 through the UTF-8 decoder
