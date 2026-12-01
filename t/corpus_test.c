@@ -352,5 +352,14 @@ int main(void)
 	 * the stack and the library can be used with no allocator at all. */
 	OK(sizeof(vtparse) < 2048, "vtparse struct is %zu bytes, no heap needed",
 	   sizeof(vtparse));
+	/* The bound above is the invariant and has 1376 bytes of room in it,
+	 * which is where a buffer can be added without anything saying so:
+	 * with a 256-byte field appended to the struct it still passes, and
+	 * README.md goes on quoting 672 in two places.  So the size is also
+	 * written down.  672 is a fact about this ABI (LP64, x86-64) and not
+	 * about the source, so a machine that pads differently has to move the
+	 * literal; the measured value is in the line either way. */
+	OK(sizeof(vtparse) == 672, "and it is the %d bytes README.md quotes"
+	   " (%zu on this ABI)", 672, sizeof(vtparse));
 	return tap_fail;
 }

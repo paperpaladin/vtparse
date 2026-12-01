@@ -514,3 +514,19 @@ sanitizer can check and a reviewer cannot.
         whole answer and then exits 3: both lines passed, 184 passed, 0
         failed.  The output is captured and the status read before the grep
         now, and a failing line names the status.  No count change.
+- [x] sweep the suite's thresholds, having found two with a defect in them
+      - why: oracle 5's corpus size and oracle 2's agreement rate both had
+        one, so the rest were read rather than met a third time.  Fixed in
+        this pass: `sizeof(vtparse) < 2048` had 1376 bytes of room in it and
+        a 256-byte field appended to the struct kept it green while README.md
+        went on quoting 672 in two places, so the 672 is written down as
+        well, with the measured value in the line and a note that it is a
+        fact about this ABI.
+      - left as they are, with reasons in the README: the 21 golden lines are
+        a count whose content is pinned by the diff beside it, so the count
+        only has the two-empty-files case to catch; and EXPECT counts checks
+        rather than results, so it catches a check going missing and cannot
+        catch one being replaced.  Measured: one width spot rewritten as
+        `OK(1, "width U+65E5 CJK == 2")` reports 185 passed, 0 failed.  What
+        defends against that is each oracle pinning what it covers rather
+        than how much, which is what the five commits before this one are.
