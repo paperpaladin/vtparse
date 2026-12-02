@@ -121,6 +121,15 @@ if [ -z "$PLANT" ] || [ "$PLANT" = skip ]; then
 	run "oracle 5: UAX #29 vs GraphemeBreakTest.txt" ./t/grapheme_test
 fi
 
+# --- oracle 7: a real terminal on colon sub-parameters ----------------------
+# The one question the published table cannot answer, because it predates
+# parameter sub-strings.  tmux is not installed here; t/tmux_sgr.sh says how to
+# unpack one without root and skips loudly without it.  It drives the CLI, so
+# it needs ./vtparse and nothing else built.
+if [ -z "$PLANT" ]; then
+	run "oracle 7: colon sub-parameters vs tmux" sh ./t/tmux_sgr.sh
+fi
+
 # --- CLI golden output ------------------------------------------------------
 printf '\n--- CLI event stream\n'
 # The status of this one invocation was thrown away, and its stderr is
@@ -370,10 +379,11 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=196
+EXPECT=199
 UCD_COSTS=24
 LOCALE_COSTS=4
 TERMINFO_COSTS=2
+TMUX_COSTS=3
 
 want=$EXPECT
 if grep -q '^ok - SKIP grapheme conformance' "$OUT"; then
@@ -384,6 +394,9 @@ if grep -q '^ok - SKIP no UTF-8 locale' "$OUT"; then
 fi
 if grep -q '^ok - SKIP no terminfo tsl/fsl' "$OUT"; then
 	want=$((want - TERMINFO_COSTS))
+fi
+if grep -q '^ok - SKIP no tmux' "$OUT"; then
+	want=$((want - TMUX_COSTS))
 fi
 # Exit 2 for the same reason the harness self-test does: a red suite exits 1,
 # so a count that does not add up is distinguishable from a failure.  Skipped

@@ -126,7 +126,7 @@ static const struct tcase cases[] = {
 /* The colon closes a parameter the way ';' does and marks the next one as a
  * sub-parameter of it, so the empty field in the five-part form arrives as an
  * omitted parameter rather than vanishing.  tmux accepts the first five of
- * these and refuses the three after them; see README "Oracle 6". */
+ * these and refuses the three after them; see README "Oracle 7". */
 {"SGR truecolour, the five-part colon form", "\033[38:2::10:20:30m", 0,
 	"C:m[38:2:-1:10:20:30] @GROUND", 1},
 {"SGR truecolour, the four-part colon form", "\033[38:2:10:20:30m", 0,

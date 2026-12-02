@@ -188,6 +188,14 @@ ok - the golden stream is 21 lines of events, not an empty file matching an empt
 ok - terminfo's tsl + fsl closes an OSC with p.osc_bel set
 ok - the same bytes leave the default parser in OSC_STRING, as the table says
 
+--- oracle 7: colon sub-parameters vs tmux
+# A truecolour, the semicolon form               tmux=applied  vtparse -s=dispatch
+# ... one line per probe ...
+# I truecolour with two components too many      tmux=refused  vtparse -s=dispatch
+ok - every one of the 6 sequences tmux applied an attribute for is dispatched by vtparse -s
+ok - tmux discriminates: it applied 6 of the probes and refused 3, so the comparison is not a rubber stamp
+ok - without -s the same bytes dispatch nothing, as the published table says, and tmux disagrees with the table
+
 --- random input smoke test
 ok - 400kB of /dev/urandom through vtparse (8-bit)
 ok - 400kB of /dev/urandom through vtparse -u
@@ -200,15 +208,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-196 passed, 0 failed
+199 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 196 assertions under
+Also `make test-asan` (the same 199 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 196 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 199 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `172 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `175 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -293,7 +301,7 @@ width table is in here, and it is checked against libc, not asserted.
 
 ## The oracle
 
-Four external references, in order of strength.
+Seven external references, in order of strength.
 
 1. The published state table.  <https://vt100.net/emu/dec_ansi_parser> is a
 complete specification: 14 states, the actions on each cell, the entry/exit
@@ -405,6 +413,53 @@ version you have.
 6. ncurses' terminal database, for the one thing the published table cannot
 be asked about.  See "A departure with an outside authority" below.
 
+7. tmux's screen model, for the other thing the published table cannot be
+asked about: whether a real terminal reads a colon in a CSI as a
+sub-parameter separator.  `t/tmux_sgr.sh` writes nine SGR sequences into a
+headless pane and reads the pane back with `capture-pane -p -e`, which
+re-emits each cell's attributes, so a sequence tmux understood comes back
+wrapped in an SGR and one it discarded comes back as bare text.  Measured
+against tmux 3.5a:
+
+```
+A truecolour, the semicolon form               tmux=applied
+B truecolour, the five-part colon form         tmux=applied
+C truecolour, the four-part colon form         tmux=applied
+D indexed colour, colon form                   tmux=applied
+E curly underline, SGR 4:3                     tmux=applied
+F underline colour, SGR 58                     tmux=applied
+G colour space 9, which does not exist         tmux=refused
+H truecolour with a component missing          tmux=refused
+I truecolour with two components too many      tmux=refused
+```
+
+So the colon form is accepted by a real terminal and the published table
+drops it, which is what `p.csi_subparams` is for.  tmux normalises what it
+emits, so B and C come back as `38;2;10;20;30`, and that is the answer rather
+than a formatting detail: the colon form reached the SGR handler.
+
+The direction with teeth is one way only.  A sequence tmux applied an
+attribute for must be one `vtparse -s` dispatches, because a terminal cannot
+act on a sequence it did not parse.  The other direction says nothing:
+`vtparse` dispatches a CSI without interpreting it, so G, H and I are refused
+one level above the parser and it is correct that `vtparse -s` dispatches all
+three.  The third assertion is the guard against a rubber stamp: tmux has to
+be seen refusing something, or the comparison would pass equally against a
+terminal that renders every byte it is given.  Watched red by unwiring
+`p.csi_subparams`, which gives "5 of the 6 sequences tmux applied an
+attribute for are not dispatched by vtparse -s"; A still agrees, because the
+semicolon form never needed the flag.
+
+tmux is not installed on this machine and the suite skips loudly without it,
+costing 3 of the total.  Getting one needs no root:
+
+```sh
+apt-get download tmux libevent-core-2.1-7t64 libtinfo6 libutempter0
+for f in *.deb; do dpkg-deb -x "$f" root/; done
+VTPARSE_TMUX=$PWD/root/usr/bin/tmux \
+LD_LIBRARY_PATH=$PWD/root/usr/lib/x86_64-linux-gnu make test
+```
+
 Supporting, not oracles: `make test-asan` and `make test-valgrind` over 400kB of
 `/dev/urandom` in both parser modes.  The no-allocation claim is the kind of
 thing a sanitizer can check and a reviewer cannot.  For the grapheme code it is
@@ -460,7 +515,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-196/0/0 here, and `172 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+199/0/0 with tmux reachable, and `175 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -484,16 +539,17 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=196`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=199`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 4 for a machine with no
-UTF-8 locale, 2 for one with no terminfo entry to read) and subtracts the ones whose SKIP line actually appeared.  A
+UTF-8 locale, 2 for one with no terminfo entry to read, 3 for one with no
+tmux) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
 unlike a red suite, which exits 1.
 
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 172, and 196 - 24 is how that is accepted.  And an oracle that stops
+reports 175, and 199 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -968,14 +1024,14 @@ sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=196                   a count of ok lines.  Left, and see below.
+EXPECT=199                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 196 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 199 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
@@ -993,8 +1049,9 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD host mount present     196 passed, 0 failed
-clone, VTPARSE_UCD set to an empty    172 passed, 0 failed, 1 skipped
+clone, the UCD and tmux both present  199 passed, 0 failed
+clone, the UCD present, no tmux       196 passed, 0 failed, 1 skipped
+clone, neither present                172 passed, 0 failed, 2 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -1039,7 +1096,8 @@ What does come from the machine:
   by default, like `p.osc_bel`, because the table is what oracle 1 reads; it
   moves two of the 3584 cells and that count is asserted.  The flag is CSI
   only: a colon in a DCS parameter string still poisons the sequence, because
-  no terminal here was measured for DCS sub-parameters.
+  no terminal here was measured for DCS sub-parameters.  tmux accepts the
+  colon form and that is oracle 7.
   Still missing: nothing interprets the parameters.  `vtparse` reports that
   `38` was followed by three sub-parameters and says nothing about colour, so a
   consumer still writes the SGR interpreter itself.

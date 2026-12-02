@@ -192,7 +192,7 @@ sanitizer can check and a reviewer cannot.
         assertions are absent rather than passing, and the two exhaustive
         single-code-point checks, which need no corpus, still run.
 
-- [ ] sub-parameter support, so `SGR 38:2::10:20:30` dispatches instead of
+- [x] sub-parameter support, so `SGR 38:2::10:20:30` dispatches instead of
       going to CSI_IGNORE
       - why: the published table predates ECMA-48 colon sub-parameters, and
         truecolour in the colon form is now common enough that silently
@@ -209,10 +209,14 @@ sanitizer can check and a reviewer cannot.
         DCS_PARAM gives 194 passed, 4 failed with the cell census naming
         "4 of the 3584 cells, 2 of them outside"; the mask bit set on
         `nparams - 1` instead fails all seven dispatching cases.
-      - remains: the oracle.  Nothing here yet says a real terminal accepts
-        the colon form, so the eight expectations are a transcription of the
-        sub-parameter rule and not a comparison.  The tmux route below is the
-        next commit, and until it lands this item stays open.
+      - and the oracle, which is the half this was waiting for.  tmux 3.5a,
+        unpacked with `apt-get download` plus `dpkg-deb -x` and needing no
+        root, applies an attribute for the five-part colon form, the
+        four-part form, `38:5:9`, `4:3` and `58:2::1:2:3`, and refuses
+        `38:9:1:2:3`, a form with a component missing and one with two too
+        many.  `t/tmux_sgr.sh` is oracle 7 and requires every sequence tmux
+        applied an attribute for to be one `vtparse -s` dispatches.  Watched
+        red by unwiring the flag: 5 of the 6 undispatched.
 - [x] an opt-in BEL-terminates-OSC mode
       - why: every shell prompt on earth sets its title with
         `OSC 0 ; title BEL`, and the strict table leaves the parser stuck in
@@ -262,8 +266,23 @@ sanitizer can check and a reviewer cannot.
         attributes it believes are set.  That answers the one question this
         repository most wants an outside opinion on, whether a real terminal
         accepts `CSI 38:2::10:20:30 m`, and it answers it for the sub-param
-        item above as well.  Not attempted here; unpacking it and driving one
-        sequence through it is the first slice.
+        item above as well.
+      - taken, 1 December, and it works.  Four packages, 981 kB, no root:
+        `apt-get download tmux libevent-core-2.1-7t64 libtinfo6
+        libutempter0`, `dpkg-deb -x` each into a scratch directory, then
+        `LD_LIBRARY_PATH` at the unpacked libraries.  `tmux -f /dev/null
+        new-session -d -x 80 -y 24 <script>` runs with no display and no
+        terminfo entry for the outer terminal, and `capture-pane -p -e`
+        hands the grid back with each cell's attributes.  That is oracle 7
+        and it settled the sub-parameter item.
+      - still open, and smaller than it was: the per-sequence matrix across
+        xterm, foot and alacritty.  tmux is one implementation, not three,
+        and it has no DEC-specific behaviour to compare for most of the
+        Status list.  What it can be asked about is anything that shows up
+        in the grid or in a cell's attributes, which is SGR and cursor
+        movement; DCS, APC and the string states leave no trace there.
+        Driving `vttest` itself still needs a pty pair and a second
+        terminal, neither of which this route provides.
 - [ ] replace the if/switch lookup with a generated `uint8_t[14][256]` table and
       benchmark both
       - why: the branch chain is the one performance shortcut in the hot path
