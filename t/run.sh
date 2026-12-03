@@ -88,7 +88,7 @@ elif [ "$PLANT" = build ]; then
 elif [ -z "$PLANT" ]; then
 	run "oracle 1: published state table (14 states x 256 bytes)" ./t/table_test
 	run "oracle 4: real escape sequence corpus" ./t/corpus_test
-	run "oracle 2: width vs libc wcwidth(3) over the BMP" ./t/width_diff
+	run "oracle 2: width vs libc wcwidth(3), every code point" ./t/width_diff
 	run "oracle 3: UTF-8 decode vs CPython" python3 t/utf8_diff.py ./t/utf8_dump
 	# t/width_diff.out is the range list README.md quotes, and the one file
 	# in the tree a reader takes figures out of.  No check reads it back,
@@ -379,9 +379,9 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=206
+EXPECT=210
 UCD_COSTS=24
-LOCALE_COSTS=4
+LOCALE_COSTS=8
 TERMINFO_COSTS=2
 TMUX_COSTS=3
 

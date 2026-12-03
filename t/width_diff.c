@@ -20,6 +20,10 @@
 #include <wchar.h>
 
 #define BMP 0x10000
+/* Every code point there is, which is 17 times the BMP.  The sweep stopped at
+ * U+FFFF until a run past it found 16 code points where both tables claim a
+ * width and claim different ones; see README, "65536 is 5.9% of the table". */
+#define UCS 0x110000
 
 /* Where glibc departs from EastAsianWidth.txt rather than from a different
  * Unicode version.  U+3248..U+324F (CIRCLED NUMBER TEN ON BLACK SQUARE and
@@ -28,8 +32,13 @@
  * at the same code points lands in the unexplained column instead of being
  * absorbed by the entry.  See README, "A floor wide enough to hide 59 wrong
  * widths". */
-static const struct { uint32_t lo, hi; int mine, libc; } departs[] = {
-	{0x3248, 0x324F, 1, 2},
+static struct { uint32_t lo, hi; int mine, libc; long hit; } departs[] = {
+	{0x3248, 0x324F, 1, 2, 0},
+	/* U+13430..U+1343F, the sixteen Egyptian Hieroglyph format controls.
+	 * UnicodeData.txt gives all sixteen as Cf and EastAsianWidth.txt as
+	 * `13430..1343F ; N  # Cf [16]`, so zero is the UCD's answer and ours;
+	 * glibc 2.41 says 1.  Found only when the sweep went past the BMP. */
+	{0x13430, 0x1343F, 0, 1, 0},
 };
 #define NDEPARTS ((int)(sizeof departs / sizeof departs[0]))
 
@@ -39,15 +48,19 @@ static int is_departure(uint32_t cp, int mine, int libc)
 
 	for (i = 0; i < NDEPARTS; i++)
 		if (cp >= departs[i].lo && cp <= departs[i].hi &&
-		    mine == departs[i].mine && libc == departs[i].libc)
+		    mine == departs[i].mine && libc == departs[i].libc) {
+			departs[i].hit++;
 			return 1;
+		}
 	return 0;
 }
 
 int main(void)
 {
-	int agree = 0, differ = 0, cp;
-	int groups = 0, skew = 0, named = 0, unexplained = 0, said = 0;
+	long agree = 0, differ = 0, compared = 0;
+	long bmp_agree = 0, bmp_differ = 0;
+	int groups = 0, skew = 0, named = 0, unexplained = 0, said = 0, i;
+	int cp;
 	FILE *f;
 	const char *loc = setlocale(LC_ALL, "en_US.UTF-8");
 
@@ -78,12 +91,17 @@ int main(void)
 		fprintf(f, "locale=%s vtparse-unicode=%s\n", loc,
 			vtwidth_unicode_version());
 
-	for (cp = 0; cp < BMP; cp++) {
+	for (cp = 0; cp < UCS; cp++) {
+		compared++;
 		if (vtwidth((uint32_t)cp) == wcwidth((wchar_t)cp)) {
 			agree++;
+			if (cp < BMP)
+				bmp_agree++;
 			continue;
 		}
 		differ++;
+		if (cp < BMP)
+			bmp_differ++;
 		/* A disagreement is one of three things, and only the third
 		 * says anything about either table being wrong.  Either one
 		 * side has never heard of the code point (that side says -1,
@@ -115,7 +133,7 @@ int main(void)
 		    vtwidth((uint32_t)cp) != vtwidth((uint32_t)(cp - 1)) ||
 		    wcwidth((wchar_t)cp) != wcwidth((wchar_t)(cp - 1))) {
 			int end = cp;
-			while (end + 1 < BMP &&
+			while (end + 1 < UCS &&
 			       vtwidth((uint32_t)(end + 1)) !=
 				       wcwidth((wchar_t)(end + 1)) &&
 			       vtwidth((uint32_t)(end + 1)) ==
@@ -134,19 +152,37 @@ int main(void)
 		}
 	}
 	if (f) {
-		fprintf(f, "agree=%d differ=%d groups=%d rate=%.4f%%\n",
-			agree, differ, groups, 100.0 * agree / BMP);
+		fprintf(f, "agree=%ld differ=%ld groups=%d rate=%.4f%%\n",
+			agree, differ, groups, 100.0 * (double)agree / UCS);
+		fprintf(f, "bmp-agree=%ld bmp-differ=%ld bmp-rate=%.4f%%\n",
+			bmp_agree, bmp_differ,
+			100.0 * (double)bmp_agree / BMP);
 		fclose(f);
 	}
 
-	printf("# %d agree, %d differ in %d ranges, %.4f%% agreement\n",
-	       agree, differ, groups, 100.0 * agree / BMP);
+	printf("# %ld agree, %ld differ in %d ranges over %ld code points,"
+	       " %.4f%% agreement\n", agree, differ, groups, compared,
+	       100.0 * (double)agree / UCS);
+	printf("# of those, %ld agree and %ld differ inside the BMP,"
+	       " %.4f%%\n", bmp_agree, bmp_differ,
+	       100.0 * (double)bmp_agree / BMP);
+	/* The sweep stopped at U+FFFF for as long as it existed, and 65536 is
+	 * a number that reads as the whole table.  It is 5.9% of it.  An
+	 * equality rather than a floor, because the range it has to cover is a
+	 * fact about Unicode and not about either implementation. */
+	OK(compared == UCS, "every one of the %d code points was compared,"
+	   " not just the %d in the BMP (%ld)", UCS, BMP, compared);
 	/* The observed drift between two adjacent Unicode versions is a couple
-	 * of hundred codepoints.  A real table bug (a dropped range, a broken
-	 * binary search) costs thousands and trips this immediately. */
-	OK(agree >= BMP - 328, "vtwidth agrees with wcwidth(3) on %d/%d BMP"
-	   " codepoints (%.4f%%)", agree, BMP, 100.0 * agree / BMP);
-	OK(differ == 0 || groups > 0, "%d disagreements reported as %d ranges",
+	 * of hundred codepoints inside the BMP, and most of a plane outside it,
+	 * because almost everything above U+FFFF is unassigned at one version
+	 * and assigned at the next.  So the two halves carry separate floors:
+	 * one loose, one very loose, and neither is the check with teeth. */
+	OK(bmp_agree >= BMP - 328, "vtwidth agrees with wcwidth(3) on %ld/%d"
+	   " BMP codepoints (%.4f%%)", bmp_agree, BMP,
+	   100.0 * (double)bmp_agree / BMP);
+	OK(agree >= UCS - 40000, "and on %ld/%d over the whole of Unicode"
+	   " (%.4f%%)", agree, UCS, 100.0 * (double)agree / UCS);
+	OK(differ == 0 || groups > 0, "%ld disagreements reported as %d ranges",
 	   differ, groups);
 
 	/* The floor above has 229 codepoints of slack in it, deliberately, so
@@ -164,6 +200,18 @@ int main(void)
 	OK(unexplained == 0, "every disagreement is version skew or one of the"
 	   " %d named departure ranges (%d unexplained)", NDEPARTS,
 	   unexplained);
+	/* And each named range has to absorb exactly as many code points as it
+	 * spans.  A departure written one range too wide would swallow a
+	 * defect of ours beside it and the line above would still pass, which
+	 * is the same shape as a required-construct list satisfied twice. */
+	for (i = 0; i < NDEPARTS; i++) {
+		long span = (long)(departs[i].hi - departs[i].lo) + 1;
+
+		OK(departs[i].hit == span, "the departure U+%04X..U+%04X"
+		   " (vtparse=%d glibc=%d) absorbs exactly its %ld code"
+		   " points (%ld)", departs[i].lo, departs[i].hi,
+		   departs[i].mine, departs[i].libc, span, departs[i].hit);
+	}
 
 	/* A differential oracle cannot see its subject being replaced by its
 	 * own oracle.  Measured: with vtwidth() delegating to wcwidth(), the

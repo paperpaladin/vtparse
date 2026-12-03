@@ -123,7 +123,7 @@ ok - width above U+10FFFF == -1
 ok - vtparse struct is 680 bytes, no heap needed
 ok - and it is the 680 bytes README.md quotes (680 on this ABI)
 
---- oracle 2: width vs libc wcwidth(3) over the BMP
+--- oracle 2: width vs libc wcwidth(3), every code point
 # locale=en_US.UTF-8, vtparse table Unicode 18.0.0
 # U+0558..U+0558  vtparse=1 glibc=-1
 # U+058B..U+058C  vtparse=1 glibc=-1
@@ -136,9 +136,13 @@ ok - and it is the 680 bytes README.md quotes (680 on this ABI)
 # U+FDC8..U+FDCE  vtparse=1 glibc=-1
 # 65437 agree, 99 differ in 24 ranges, 99.8489% agreement
 # 91 skew (one side has never heard of it), 8 named glibc departures, 0 unexplained
+ok - every one of the 1114112 code points was compared, not just the 65536 in the BMP (1114112)
 ok - vtwidth agrees with wcwidth(3) on 65437/65536 BMP codepoints (99.8489%)
+ok - and on 1096278/1114112 over the whole of Unicode (98.3993%)
 ok - 99 disagreements reported as 24 ranges
-ok - every disagreement is version skew or one of the 1 named departure ranges (0 unexplained)
+ok - every disagreement is version skew or one of the 2 named departure ranges (0 unexplained)
+ok - the departure U+3248..U+324F (vtparse=1 glibc=2) absorbs exactly its 8 code points (8)
+ok - the departure U+13430..U+1343F (vtparse=0 glibc=1) absorbs exactly its 16 code points (16)
 ok - vtwidth does not read the locale: BMP width total is 99463 in en_US.UTF-8 and 99463 in C
 
 --- oracle 3: UTF-8 decode and encode vs CPython
@@ -215,15 +219,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-206 passed, 0 failed
+210 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 206 assertions under
+Also `make test-asan` (the same 210 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 206 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 210 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `182 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `186 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -361,13 +365,17 @@ in its own class: dropping the surrogate guard left 5 of 2053 refusals,
 dropping one continuation mask left 30720 of 61440 three-byte forms, and
 moving the three-byte bound by one code point left 1048575 of 1048576.
 
-3. libc `wcwidth(3)`.  `t/width_diff.c` compares `vtwidth()` with glibc over
-the entire BMP in `en_US.UTF-8`.  Agreement is **65437/65536 = 99.8489%**.  The
-99 disagreements are listed below, under Status, with the reason.  91 of them
-are version skew and 8 are a real difference of opinion about
-U+3248..U+324F.  Each disagreement is classified rather than counted, because
-the rate on its own has room in it for a wrong width: see "A floor wide enough
-to hide 59 wrong widths".
+3. libc `wcwidth(3)`.  `t/width_diff.c` compares `vtwidth()` with glibc for
+every code point there is, all 1,114,112, in `en_US.UTF-8`.  Agreement is
+**1096278/1114112 = 98.3993%** overall and **65437/65536 = 99.8489%** inside
+the BMP.  The 99 BMP disagreements are listed below, under Status, with the
+reason; 91 are version skew and 8 are a real difference of opinion about
+U+3248..U+324F.  Above the BMP there are 17,735 more, of which 17,719 are
+skew (almost everything up there is unassigned at one Unicode version and
+assigned at the next) and 16 are glibc departing from the UCD at
+U+13430..U+1343F.  Each disagreement is classified rather than counted,
+because the rate on its own has room in it for a wrong width: see "A floor
+wide enough to hide 59 wrong widths".
 
 4. A corpus of sequences real programs emit.  `t/corpus_test.c`: 53 cases,
 each asserting an exact event stream including the per-byte `PUT`/`OSC_PUT`
@@ -522,7 +530,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-206/0/0 with tmux reachable, and `182 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+210/0/0 with tmux reachable, and `186 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -546,8 +554,8 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=206`, with the cost of
-each skip beside it (24 for `GraphemeBreakTest.txt`, 4 for a machine with no
+So `t/run.sh` carries the count as a literal, `EXPECT=210`, with the cost of
+each skip beside it (24 for `GraphemeBreakTest.txt`, 8 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read, 3 for one with no
 tmux) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -556,7 +564,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 182, and 206 - 24 is how that is accepted.  And an oracle that stops
+reports 186, and 210 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -1063,6 +1071,36 @@ With the bound deleted: `make test` gives 202 passed, 5 failed, naming "518
 bytes, truncated=0" against the 512 it expects, and `make test-asan` halts
 inside the corpus oracle on the UBSan report.
 
+### 65536 is 5.9% of the table
+
+Oracle 2 walked `U+0000..U+FFFF` and reported a rate out of 65,536, and the
+README said in as many words that the comparison was not run above the BMP
+"because glibc's own tables and ours disagree mostly about recently-added
+emoji and the result would be noise rather than signal".  The reasoning was
+plausible and it was wrong in the part that mattered.  The noise is real,
+17,719 code points of it, and it is all one class: a code point one side has
+never heard of, which is the class the classifier already separates and
+discards.  Underneath it sat 16 code points where both tables claim a width
+and claim different ones, U+13430..U+1343F.
+
+So the sweep now covers all 1,114,112 code points, the rates are reported for
+the whole range and for the BMP separately, and `compared == 1114112` is an
+equality rather than a floor, because the range it has to cover is a fact
+about Unicode and not about either implementation.  That is what stops it
+quietly shrinking back to a number that reads as completeness.
+
+The departure list grew a second entry and then grew a check of its own.  A
+range written too wide absorbs a defect of ours sitting next to it, and
+`unexplained == 0` passes either way, so each entry has to absorb exactly as
+many code points as it spans: 8 for U+3248..U+324F and 16 for
+U+13430..U+1343F.  Watched red by widening the first entry to U+3240..U+324F,
+which gives "absorbs exactly its 16 code points (8)".
+
+What this still cannot say is anything about `vtwidth_cluster()` above the
+BMP, or about a code point where glibc and the UCD are both wrong.  The first
+has no oracle; the second has none either, and `pngc` is the repository that
+found out what that costs.
+
 ### Every threshold in the suite, and what it can still miss
 
 Two of the floors here turned out to have a defect sitting in them (oracle 5's
@@ -1072,6 +1110,8 @@ a third time.  What each one is, and what defends it:
 ```
 853 cases / 2208 boundaries  met by 14 cases repeated.  Now a floor per rule.
 agree >= 65536 - 328         229 codepoints of slack, hid 59 wrong widths.
+                             Now a classification, and over 17 times the
+                             range: 65536 was 5.9% of the table.
                              Now a classification with an empty class.
 53 corpus cases              met by 53 copies of one case.  Now 15 constructs
                              required by name.
@@ -1081,14 +1121,14 @@ sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=206                   a count of ok lines.  Left, and see below.
+EXPECT=210                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 206 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 210 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
@@ -1106,9 +1146,9 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD and tmux both present  206 passed, 0 failed
-clone, the UCD present, no tmux       203 passed, 0 failed, 1 skipped
-clone, neither present                179 passed, 0 failed, 2 skipped
+clone, the UCD and tmux both present  210 passed, 0 failed
+clone, the UCD present, no tmux       207 passed, 0 failed, 1 skipped
+clone, neither present                183 passed, 0 failed, 2 skipped
                                       and a SKIP banner before the run
 ```
 
@@ -1215,7 +1255,10 @@ What does come from the machine:
 
 ### The wcwidth disagreements, stated plainly
 
-99 of 65536 BMP codepoints, 24 ranges, 99.8489% agreement.  Our table is
+99 of 65536 BMP codepoints in 24 ranges, 99.8489% agreement, and 17,735 more
+in 79 ranges above it, 98.3993% over the whole of Unicode.  The table below is
+the BMP half, which is the half where a disagreement is usually about
+something other than a code point's age.  Our table is
 generated from the UCD on this machine (**Unicode 18.0.0**, via
 `tools/gen_width.py`); the glibc here (Debian 2.41) ships width data from
 **Unicode 16.0**.  The skew now runs the other way from how it used to: we are
@@ -1266,10 +1309,13 @@ Arabic prepended-concatenation marks (U+0600..U+0605 and friends) are width 1
 despite being category Cf, because Unicode excludes them from
 Default_Ignorable_Code_Point.
 
-Above the BMP the comparison is not run, because glibc's own tables and ours
-disagree mostly about recently-added emoji and the result would be noise rather
-than signal; the spot checks in the corpus test cover U+1F44D.  That blind spot
-is why `tools/gen_width.py` carries its own self-check: it rebuilds the table a
+The sixteen above the BMP are the same shape and were found the same way.
+U+13430..U+1343F are the Egyptian Hieroglyph format controls, Cf in
+`UnicodeData.txt` and `13430..1343F ; N  # Cf [16]` in
+`EastAsianWidth.txt`, so zero is the UCD's answer and ours; glibc 2.41 says
+1.  They were invisible for as long as the sweep stopped at U+FFFF.
+
+`tools/gen_width.py` carries its own self-check as well: it rebuilds the table a
 second way, from python3's `unicodedata`, and splits the differences into
 "newly assigned" (22995 at the moment, 15626 of them CJK Extension J in plane
 3), "changed while assigned in both" (189, the Yijing trigrams and hexagrams

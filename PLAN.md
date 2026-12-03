@@ -322,6 +322,27 @@ sanitizer can check and a reviewer cannot.
 
 ### Milestone 2: the harness checked against itself
 
+- [x] run oracle 2 over every code point, not just the BMP
+      - why: the sweep walked U+0000..U+FFFF and reported a rate out of
+        65,536, and the README said the comparison was not run above the BMP
+        because the disagreements up there "would be noise rather than
+        signal".  The noise is real, 17,719 code points of it, and it is all
+        one class: a code point one side has never heard of, which the
+        classifier already separates.  Underneath it sat 16 code points where
+        both tables claim a width and claim different ones.
+      - done: all 1,114,112 compared, with `compared == 1114112` an equality
+        rather than a floor, and the rates reported for the whole range and
+        for the BMP separately.  U+13430..U+1343F, the Egyptian Hieroglyph
+        format controls, are Cf in UnicodeData.txt and `N  # Cf [16]` in
+        EastAsianWidth.txt, so zero is the UCD's answer and ours and glibc
+        2.41's 1 is a departure; it is the second entry in the list.
+      - and each departure now has to absorb exactly as many code points as
+        it spans, because a range written too wide swallows a defect beside
+        it while `unexplained == 0` still passes.  Watched red by widening
+        the first entry to U+3240: "absorbs exactly its 16 code points (8)".
+        33 wrong widths planted at U+1F300..U+1F320 give 33 unexplained with
+        the full sweep and 0 unexplained with the old BMP-only one, which is
+        the measurement that says the range mattered.
 - [x] drive a payload past the 512-byte string buffer
       - why: `str_append()`'s bound is the only write bound in the library
         that untrusted input reaches, and nothing had ever driven a payload
