@@ -322,6 +322,28 @@ sanitizer can check and a reviewer cannot.
 
 ### Milestone 2: the harness checked against itself
 
+- [x] drive a payload past the 512-byte string buffer
+      - why: `str_append()`'s bound is the only write bound in the library
+        that untrusted input reaches, and nothing had ever driven a payload
+        near it.  Deleting it left `make test` and `make test-asan` both at
+        199 passed, 0 failed.  The corpus's longest payload is 20 bytes,
+        oracle 1 pushes one byte per cell, and random bytes cannot get there
+        either: OSC_STRING and DCS_PASSTHROUGH are left by 35 of the 256
+        bytes, so a random payload runs about seven bytes.
+      - done: a 1110-byte OSC and a 1109-byte DCS payload, asserting the
+        length stops at 512, that `str_truncated` is set, that the FIRST 512
+        bytes are what was kept, and that every payload byte still reached
+        the callback.  Plus a 512-byte payload that must NOT be truncated, so
+        the three cannot be met by a parser that truncates everything.
+        With the bound deleted: 202 passed, 5 failed.
+      - and the tool table, planted rather than argued.  ASan silent and
+        exit 0, valgrind silent and exit 0, UBSan reporting "index 513 out of
+        bounds for type 'char [513]'" and exit 0 by default, exit 1 with
+        `halt_on_error=1`, which `make test-asan` already sets.  ASan is
+        blind because `str` is a member of `struct vtparse`, so the write
+        never leaves the object, which is `httpd`'s case; `jsonc`'s answer of
+        an exactly sized allocation behind a build flag is not available
+        here, because never allocating is the hard invariant.
 - [x] read the exit status of the CLI golden test
       - why: `run()` captures the status of every test binary and says why in a
         comment, but the one invocation outside it, the CLI diff, threw it

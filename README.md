@@ -104,6 +104,13 @@ ok - vtparse_push_byte matches vtparse_push on all 61 cases
 ok - the corpus reaches PRINT in its 16 cases or more (16)
 # ... one line per required construct ...
 ok - the corpus reaches an OSC left open at end of input in its 1 cases or more (1)
+ok - a 1110-byte OSC payload stops at the 512-byte buffer and says it was truncated (512 bytes, truncated=1)
+ok - and what it kept is the first 512 bytes, NUL-terminated
+ok - every one of the 1110 payload bytes still reached the callback (1110)
+ok - a 1109-byte DCS payload stops at the 512-byte buffer and says it was truncated (512 bytes, truncated=1)
+ok - and what it kept is the first 512 bytes, NUL-terminated
+ok - every one of the 1109 payload bytes still reached the callback (1109)
+ok - a payload of exactly 512 bytes fills the buffer and is not truncated (512 bytes, truncated=0)
 ok - width 'a' == 1
 ok - width U+0301 combining acute == 0
 ok - width U+65E5 CJK == 2
@@ -208,15 +215,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-199 passed, 0 failed
+206 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 199 assertions under
+Also `make test-asan` (the same 206 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 199 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 206 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `175 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `182 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -515,7 +522,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-199/0/0 with tmux reachable, and `175 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+206/0/0 with tmux reachable, and `182 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -539,7 +546,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=199`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=206`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 4 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read, 3 for one with no
 tmux) and subtracts the ones whose SKIP line actually appeared.  A
@@ -549,7 +556,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 175, and 199 - 24 is how that is accepted.  And an oracle that stops
+reports 182, and 206 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -1006,6 +1013,56 @@ which is `zstdf`'s 45 tautological requirements.  On the plant above, four go
 red and name themselves: `ESC_DISPATCH` at 6 of 8, `HOOK` at 1 of 4, `UNHOOK`
 at 1 of 3, and a DCS left pending at 0 of 1.
 
+### The one write bound nothing drove
+
+`str_append()` truncates an OSC or DCS payload at `VTPARSE_STRING_MAX`, 512
+bytes, and that is the only write bound in the library untrusted input can
+reach.  Nothing in the suite had ever driven a payload near it.  The longest
+in the corpus is 20 bytes, oracle 1 pushes one byte per cell, and the 400kB of
+`/dev/urandom` cannot get there either: OSC_STRING and DCS_PASSTHROUGH are
+left by ESC, CAN, SUB or any C1 byte, 35 of the 256, so a random payload runs
+about seven bytes and the odds of reaching 512 are around e^-75.
+
+Deleting the bound, so `str_append()` writes straight past the end of the
+array, left `make test` and `make test-asan` both reporting 199 passed, 0
+failed.
+
+Which tool sees that write, planted and measured rather than reasoned about,
+because the two previous paragraphs of reasoning in the collection's notes on
+this were both wrong:
+
+```
+ASan                            silent, exit 0
+valgrind                        silent, exit 0
+UBSan, reporting (the default)  "index 513 out of bounds for type 'char [513]'", exit 0
+UBSan, halt_on_error=1          the same line, exit 1
+```
+
+ASan is blind for the reason `httpd`'s static request buffer was: `str` is a
+member of `struct vtparse`, so a write past the array stays inside the same
+object and there is no redzone to cross.  No allocation size can fix that, and
+the answer `jsonc` uses, parsing out of an exactly sized heap block behind a
+build flag, is not available here, because never allocating is the library's
+hard invariant.
+
+UBSan does see it, because `str` is a declared array of known size rather than
+a pointer, and that is the part worth keeping: `make test-asan` already sets
+`halt_on_error=1`, so the diagnostic is a failure and not a line on stderr
+from a process that exits 0.  But only if something drives a long payload.
+
+So `t/corpus_test.c` now does: a 1110-byte OSC payload and a 1109-byte DCS
+payload, each asserting that the length stops at 512, that `str_truncated` is
+set, that what was kept is the FIRST 512 bytes and NUL-terminated (a ring
+buffer would pass a length check and hand back a payload that never arrived in
+that order), and that every payload byte still reached the callback, since the
+truncation is of the buffer and not of the event stream.  A 512-byte payload
+on the other side of the boundary must NOT be marked truncated, so the three
+cannot be met by a parser that calls everything truncated.
+
+With the bound deleted: `make test` gives 202 passed, 5 failed, naming "518
+bytes, truncated=0" against the 512 it expects, and `make test-asan` halts
+inside the corpus oracle on the UBSan report.
+
 ### Every threshold in the suite, and what it can still miss
 
 Two of the floors here turned out to have a defect sitting in them (oracle 5's
@@ -1024,14 +1081,14 @@ sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=199                   a count of ok lines.  Left, and see below.
+EXPECT=206                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 199 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 206 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
@@ -1049,9 +1106,9 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD and tmux both present  199 passed, 0 failed
-clone, the UCD present, no tmux       196 passed, 0 failed, 1 skipped
-clone, neither present                172 passed, 0 failed, 2 skipped
+clone, the UCD and tmux both present  206 passed, 0 failed
+clone, the UCD present, no tmux       203 passed, 0 failed, 1 skipped
+clone, neither present                179 passed, 0 failed, 2 skipped
                                       and a SKIP banner before the run
 ```
 
