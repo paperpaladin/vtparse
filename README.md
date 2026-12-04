@@ -29,6 +29,7 @@ ok - prefix 12 reaches OSC_STRING (got OSC_STRING)
 ok - prefix 13 reaches SOS_PM_APC_STRING (got SOS_PM_APC_STRING)
 ok - 3584 (state,byte) pairs enumerated (14 states x 256)
 ok - p.csi_subparams changes 2 of the 3584 cells, 0 of them outside the two CSI colon cells
+ok - p.utf8 changes 128 of the 3584 cells, all 128 of them GROUND plus a byte >= 80, 0 elsewhere
 ok - published table is total: 3584/3584 cells defined
 ok - vtparse_lookup matches the published table: 3584/3584 pairs
 ok - live parser state transitions match: 3584/3584 pairs
@@ -218,15 +219,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-209 passed, 0 failed
+210 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 209 assertions under
+Also `make test-asan` (the same 210 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 209 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 210 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `185 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `186 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -529,7 +530,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-209/0/0 with tmux reachable, and `185 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+210/0/0 with tmux reachable, and `186 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -553,7 +554,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=209`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=210`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 8 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read, 3 for one with no
 tmux) and subtracts the ones whose SKIP line actually appeared.  A
@@ -563,7 +564,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 185, and 209 - 24 is how that is accepted.  And an oracle that stops
+reports 186, and 210 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -1071,6 +1072,39 @@ With the bound deleted: `make test` gives 202 passed, 5 failed, naming "518
 bytes, truncated=0" against the 512 it expects, and `make test-asan` halts
 inside the corpus oracle on the UBSan report.
 
+### 3584 cells in one of three modes
+
+`p.osc_bel` had a cell census from the day it went in: drive all 3584 cells
+with the flag clear and set, and require exactly one to move.  `p.csi_subparams`
+got the same thing when it landed, requiring exactly two.  `p.utf8` is the
+oldest and by far the largest of the three mode flags and had none, because
+every assertion in `t/table_test.c` runs `vtparse_init(..., 0)`.  So 3584 cells
+agreeing was a statement about one of the library's three modes, and the flag
+could have moved anything in the other two with nothing to say so.
+
+It moves 128: GROUND crossed with every byte from 0x80 up, and nothing else.
+That is what the code says it should do, since `vtparse_push_byte()` diverts to
+the decoder only in GROUND and only for a byte >= 0x80 or a half-finished
+sequence, and inside an escape sequence every byte is a 7-bit control by
+definition.  The census now requires 128, requires all 128 to be in GROUND, and
+requires none elsewhere.
+
+Writing it needed the comparison strengthened first.  `drive()` recorded the
+list of actions a cell emitted and threw the value away, so a PRINT of U+FFFD
+and a PRINT of U+0040 compared equal, which is exactly the difference UTF-8
+mode makes for `C0` and `C1` and `F5-FF` in GROUND.  With the value dropped
+again the census reports 83 of 128, so 45 of the 128 cells are visible only
+because the codepoint is compared.
+
+Three plants.  The GROUND test deleted from the divert condition, so the
+decoder runs in every state: 1690 cells moved, 1562 of them elsewhere.  The
+byte threshold moved from `0x80` to `0x81`: 127 instead of 128.  And one
+mutation that SURVIVES and is worth writing down rather than hiding: the
+threshold moved down to `0x40` changes nothing at all, because the decoder's
+ASCII path returns the byte as its own code point and that is what the table's
+PRINT does with it too.  The two paths genuinely agree there, so the mutation
+is vacuous rather than uncaught.
+
 ### A sample the same size as the thing it samples
 
 The 16,000 fuzz cases in oracle 3 come from the host's RNG and sit outside the
@@ -1155,14 +1189,14 @@ sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=209                   a count of ok lines.  Left, and see below.
+EXPECT=210                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 209 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 210 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
@@ -1180,9 +1214,9 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD and tmux both present  209 passed, 0 failed
-clone, the UCD present, no tmux       206 passed, 0 failed, 1 skipped
-clone, neither present                182 passed, 0 failed, 2 skipped
+clone, the UCD and tmux both present  210 passed, 0 failed
+clone, the UCD present, no tmux       207 passed, 0 failed, 1 skipped
+clone, neither present                183 passed, 0 failed, 2 skipped
                                       and a SKIP banner before the run
 ```
 

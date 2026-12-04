@@ -322,6 +322,28 @@ sanitizer can check and a reviewer cannot.
 
 ### Milestone 2: the harness checked against itself
 
+- [x] a cell census for p.utf8, the third mode flag
+      - why: `p.osc_bel` has had one from the day it landed and
+        `p.csi_subparams` got one when it landed, and `p.utf8` is the oldest
+        and largest of the three and had none, because every assertion in
+        `t/table_test.c` runs `vtparse_init(..., 0)`.  So 3584 cells agreeing
+        was a statement about one of the library's three modes.
+      - done: it moves 128 cells, GROUND crossed with every byte from 0x80
+        up, and nothing else.  The census requires 128, requires all 128 in
+        GROUND and requires none elsewhere.
+      - and the comparison had to be strengthened first.  `drive()` recorded
+        the actions a cell emitted and threw the value away, so a PRINT of
+        U+FFFD and a PRINT of U+0040 compared equal, which is exactly the
+        difference UTF-8 mode makes for C0, C1 and F5-FF in GROUND.  With the
+        value dropped again the census reports 83 of 128, so 45 of the cells
+        are visible only because the codepoint is compared.
+      - three plants, one of them a survivor worth recording.  The GROUND
+        test deleted from the divert condition gives 1690 moved, 1562 of them
+        elsewhere.  The byte threshold moved to 0x81 gives 127.  The
+        threshold moved down to 0x40 changes nothing at all, because the
+        decoder's ASCII path returns the byte as its own code point and the
+        table's PRINT does the same with it: the two paths genuinely agree
+        there, so that mutation is vacuous rather than uncaught.
 - [x] sweep the two-byte space whole instead of sampling it
       - why: the 16000 fuzz cases come from the host's RNG and sit outside the
         structured digest, so what they are a sample of is the question.  They

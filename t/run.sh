@@ -379,7 +379,7 @@ fi
 # the suite's assertions are absent" in the banner above is arithmetic that
 # has to come out rather than a sentence nothing checks.  All three move in
 # the commit that moves them, and so does README.md.
-EXPECT=209
+EXPECT=210
 UCD_COSTS=24
 LOCALE_COSTS=8
 TERMINFO_COSTS=2

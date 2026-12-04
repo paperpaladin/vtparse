@@ -248,32 +248,59 @@ static int spec_lookup(int st, int b, vtparse_action *act, int *nxt)
 static vtparse_action seen[8];
 static int nseen;
 
+static uint32_t seench[8];
+
 static void rec(vtparse *p, vtparse_action a, uint32_t ch)
 {
 	(void)p;
-	(void)ch;
-	if (nseen < (int)(sizeof(seen) / sizeof(seen[0])))
+	if (nseen < (int)(sizeof(seen) / sizeof(seen[0]))) {
+		seench[nseen] = ch;
 		seen[nseen++] = a;
+	}
 }
 
 /* Drive the prefix for st and then b, and report where that left the parser
- * and what reached the callback.  Used by the osc_bel census at the end of
- * main(); the main loop is spelled out inline because it compares more. */
-static vtparse_state drive(int st, int b, int osc_bel, int subp,
-			   vtparse_action *acts, int *nacts)
+ * and what reached the callback, WITH the value of each callback: a PRINT of
+ * U+FFFD and a PRINT of U+0040 are different answers and an action list alone
+ * cannot tell them apart.  Used by the three mode censuses at the end of
+ * main(); the main loop is spelled out inline because it compares more.
+ *
+ * The flags are set after the prefix has been pushed, on purpose.  The prefix
+ * is ASCII control bytes and parses the same way in every mode, so this is the
+ * comparison the census wants: the same state reached the same way, then one
+ * byte with the flag clear and set. */
+struct snap {
+	vtparse_state st;
+	int n;
+	vtparse_action a[8];
+	uint32_t ch[8];
+};
+
+static struct snap drive(int st, int b, int osc_bel, int subp, int utf8)
 {
 	vtparse p;
+	struct snap s;
 
 	vtparse_init(&p, rec, NULL, 0);
 	vtparse_push(&p, (const unsigned char *)prefix[st],
 		     strlen(prefix[st]));
 	p.osc_bel = osc_bel;
 	p.csi_subparams = subp;
+	p.utf8 = utf8;
 	nseen = 0;
 	vtparse_push_byte(&p, (unsigned char)b);
-	memcpy(acts, seen, sizeof seen);
-	*nacts = nseen;
-	return p.state;
+	memcpy(s.a, seen, sizeof s.a);
+	memcpy(s.ch, seench, sizeof s.ch);
+	s.n = nseen;
+	s.st = p.state;
+	return s;
+}
+
+static int snap_eq(const struct snap *x, const struct snap *y)
+{
+	return x->st == y->st && x->n == y->n &&
+	       !memcmp(x->a, y->a, (size_t)x->n * sizeof x->a[0]) &&
+	       !memcmp(x->ch, y->ch, (size_t)x->n * sizeof x->ch[0]);
 }
 
 /* Exactly the actions the library reports to the callback.  clear, collect
@@ -662,14 +689,10 @@ int main(void)
 
 		for (st = 0; st < VTPARSE_NSTATES; st++) {
 			for (b = 0; b < 256; b++) {
-				vtparse_action a0[8], a1[8];
-				int n0, n1;
-				vtparse_state s0, s1;
+				struct snap s0 = drive(st, b, 0, 0, 0);
+				struct snap s1 = drive(st, b, 1, 0, 0);
 
-				s0 = drive(st, b, 0, 0, a0, &n0);
-				s1 = drive(st, b, 1, 0, a1, &n1);
-				if (s0 == s1 && n0 == n1 &&
-				    !memcmp(a0, a1, (size_t)n0 * sizeof a0[0]))
+				if (snap_eq(&s0, &s1))
 					continue;
 				changed++;
 				if (st == S(OSC_STRING) && b == 0x07)
@@ -677,8 +700,8 @@ int main(void)
 				elsewhere++;
 				printf("# osc_bel changed %s + %02X: %s to %s\n",
 				       vtparse_state_name(st), b,
-				       vtparse_state_name(s0),
-				       vtparse_state_name(s1));
+				       vtparse_state_name(s0.st),
+				       vtparse_state_name(s1.st));
 			}
 		}
 		OK(changed == 1 && elsewhere == 0, "p.osc_bel changes %d of the"
@@ -696,30 +719,61 @@ int main(void)
 
 		for (st = 0; st < VTPARSE_NSTATES; st++) {
 			for (b = 0; b < 256; b++) {
-				vtparse_action a0[8], a1[8];
-				int n0, n1;
-				vtparse_state s0, s1;
+				struct snap s0 = drive(st, b, 0, 0, 0);
+				struct snap s1 = drive(st, b, 0, 1, 0);
 
-				s0 = drive(st, b, 0, 0, a0, &n0);
-				s1 = drive(st, b, 0, 1, a1, &n1);
-				if (s0 == s1 && n0 == n1 &&
-				    !memcmp(a0, a1, (size_t)n0 * sizeof a0[0]))
+				if (snap_eq(&s0, &s1))
 					continue;
 				changed++;
 				if (b == 0x3A && (st == S(CSI_ENTRY) ||
 						  st == S(CSI_PARAM)) &&
-				    s1 == VTPARSE_CSI_PARAM)
+				    s1.st == VTPARSE_CSI_PARAM)
 					continue;
 				elsewhere++;
 				printf("# csi_subparams changed %s + %02X:"
 				       " %s to %s\n", vtparse_state_name(st), b,
-				       vtparse_state_name(s0),
-				       vtparse_state_name(s1));
+				       vtparse_state_name(s0.st),
+				       vtparse_state_name(s1.st));
 			}
 		}
 		OK(changed == 2 && elsewhere == 0, "p.csi_subparams changes %d"
 		   " of the %d cells, %d of them outside the two CSI colon"
 		   " cells", changed, pairs, elsewhere);
+	}
+	/* And the third mode flag, which is the oldest and the largest and had
+	 * no census at all: every assertion in this file runs with p.utf8
+	 * clear, so the 3584 cells are a statement about one of the library's
+	 * three modes.  UTF-8 mode may move GROUND and nothing else, because
+	 * vtparse_push_byte() diverts to the decoder only in GROUND and only
+	 * for a byte >= 0x80 or a half-finished sequence, and inside an escape
+	 * sequence every byte is a 7-bit control by definition.  So: 128 cells
+	 * moved, all of them in GROUND, all of them at a byte >= 0x80. */
+	{
+		int changed = 0, elsewhere = 0, ground = 0;
+
+		for (st = 0; st < VTPARSE_NSTATES; st++) {
+			for (b = 0; b < 256; b++) {
+				struct snap s0 = drive(st, b, 0, 0, 0);
+				struct snap s1 = drive(st, b, 0, 0, 1);
+
+				if (snap_eq(&s0, &s1))
+					continue;
+				changed++;
+				if (st == S(GROUND) && b >= 0x80) {
+					ground++;
+					continue;
+				}
+				elsewhere++;
+				printf("# utf8 changed %s + %02X: %s to %s\n",
+				       vtparse_state_name(st), b,
+				       vtparse_state_name(s0.st),
+				       vtparse_state_name(s1.st));
+			}
+		}
+		OK(changed == 128 && ground == 128 && elsewhere == 0,
+		   "p.utf8 changes %d of the %d cells, all %d of them GROUND"
+		   " plus a byte >= 80, %d elsewhere", changed, pairs, ground,
+		   elsewhere);
 	}
 
 	for (i = 0; i < NBOXCENSUS; i++)
