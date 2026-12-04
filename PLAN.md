@@ -322,6 +322,29 @@ sanitizer can check and a reviewer cannot.
 
 ### Milestone 2: the harness checked against itself
 
+- [x] sweep the two-byte space whole instead of sampling it
+      - why: the 16000 fuzz cases come from the host's RNG and sit outside the
+        structured digest, so what they are a sample of is the question.  They
+        are random strings of length 1 to 8 and what they mostly reach is the
+        two- and three-byte spaces.  The three-byte space already had an
+        exhaustive group of 65536; the two-byte space had two sampled ones
+        covering 5,098 distinct pairs of 65,536, 7.8%, with CONT_SAMPLE's
+        thirteen values deciding which.  The whole space is the same size as
+        the exhaustive three-byte group and costs the same two seconds.
+      - done: one exhaustive group of 65536 replaces the two sampled ones, so
+        CONT_SAMPLE now decides only the three-byte sampled group.  Corpus
+        150906 cases, 134906 structured, re-pinned digest.
+      - the result is negative and is recorded that way.  No disagreement with
+        CPython anywhere in the 63,872 pairs that were not covered before, and
+        six plants in vtutf8_push() run against both corpora were caught by
+        both: the C2-DF lead range narrowed, the surrogate guard dropped, the
+        overlong three-byte guard dropped, the re-push suppressed for a high
+        byte, and each continuation bound dropped on its own.  What the sweep
+        buys is that no sample decides at that level, not a defect found.
+      - remains sampled: the three-byte group's thirteen continuations, the
+        four-byte group's boundary continuations and the fuzz.  The four-byte
+        space is 4,294,967,296 sequences and is the one place here where
+        exhaustive is not cheap.
 - [x] run oracle 2 over every code point, not just the BMP
       - why: the sweep walked U+0000..U+FFFF and reported a rate out of
         65,536, and the README said the comparison was not run above the BMP

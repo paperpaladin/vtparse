@@ -25,12 +25,15 @@ import sys
 
 DUMP = sys.argv[1] if len(sys.argv) > 1 else './t/utf8_dump'
 
+# The thirteen second bytes the three-byte sampled group is built from.  It
+# used to decide the two-byte groups as well; those are exhaustive now, so the
+# only sample left in this file is the one below and the two fuzz loops.
 CONT_SAMPLE = [0x00, 0x0A, 0x41, 0x7F, 0x80, 0x8F, 0x9F, 0xA0, 0xBF, 0xC0,
                0xE0, 0xF0, 0xFF]
 
 
 # What cases() produces, pinned so an empty generator cannot pass. See main().
-EXPECTED_CASES = 88954
+EXPECTED_CASES = 150906
 
 # And what each group of it produces, group by group.  The encode half below
 # has had this since it was written (ENCODE_CLASSES); the decode half took its
@@ -42,22 +45,21 @@ EXPECTED_CASES = 88954
 # as the counts, because a list read off the subject's own output requires
 # whatever the subject happened to produce.
 # A count says how many and not which.  CONT_SAMPLE spans ASCII, both ends of
-# the continuation range and three lead bytes, which is what makes the two
-# sampled groups worth running; replacing its thirteen values with thirteen
-# consecutive continuation bytes changed 4368 of the 88954 sequences, moved no
-# count anywhere and left 167 passed, 0 failed.  So the material is hashed, not
+# the continuation range and three lead bytes, which is what made the sampled
+# groups worth running; replacing its thirteen values with thirteen
+# consecutive continuation bytes changed 4368 of the then 88954 sequences,
+# moved no count anywhere and left 167 passed, 0 failed.  So the material is hashed, not
 # just counted (derx's lesson: compare the generated material, not the report
 # about it).  The two fuzz groups are left out of it: they are pinned by their
 # size and their seed, and their bytes come from the host's RNG rather than
 # from this file, so a digest over them would be a claim about CPython's
 # Mersenne Twister.
-STRUCTURED_CASES = 72954
-STRUCTURED_SHA = '00ace420b15e74707f3a6626d8ca94bd6c30794e3ba6da4b179962ab367dfc3b'
+STRUCTURED_CASES = 134906
+STRUCTURED_SHA = 'a505ede107dffc360e9b6e6ff81a8d9337f65dedb7c262511497e2fac2eff4a2'
 
 DECODE_GROUPS = [
     ('every single byte', 256),
-    ('two-byte: every lead x sampled second byte', 1664),
-    ('two-byte: every valid 2-byte sequence', 1920),
+    ('two-byte: exhaustive, every pair of bytes', 65536),
     ('three-byte: every lead x sampled continuations', 2704),
     ('three-byte: exhaustive E0-EF x 80-BF x 80-BF', 65536),
     ('three-byte: boundary continuations', 128),
@@ -74,14 +76,17 @@ def cases():
     for b in range(256):
         yield name, bytes([b])
 
-    name = 'two-byte: every lead x sampled second byte'
-    for lead in range(0x80, 0x100):
-        for second in CONT_SAMPLE:
-            yield name, bytes([lead, second])
-
-    name = 'two-byte: every valid 2-byte sequence'
-    for lead in range(0xC2, 0xE0):
-        for second in range(0x80, 0xC0):
+    # Exhaustive rather than sampled.  The two groups this replaces covered
+    # 5,098 distinct pairs, 7.8% of the space, and between them the sample of
+    # thirteen second bytes decided what was tested.  The whole space is the
+    # same size as the exhaustive three-byte group below and costs the same
+    # two seconds, so the sample has no reason to be here.  No disagreement
+    # was found by widening it, and six plants in vtutf8_push() were each
+    # caught by the sample too; see README, "A sample the same size as the
+    # thing it samples".
+    name = 'two-byte: exhaustive, every pair of bytes'
+    for lead in range(256):
+        for second in range(256):
             yield name, bytes([lead, second])
 
     name = 'three-byte: every lead x sampled continuations'

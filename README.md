@@ -147,8 +147,7 @@ ok - vtwidth does not read the locale: BMP width total is 99463 in en_US.UTF-8 a
 
 --- oracle 3: UTF-8 decode and encode vs CPython
 ok - every single byte: 256/256 match CPython
-ok - two-byte: every lead x sampled second byte: 1664/1664 match CPython
-ok - two-byte: every valid 2-byte sequence: 1920/1920 match CPython
+ok - two-byte: exhaustive, every pair of bytes: 65536/65536 match CPython
 ok - three-byte: every lead x sampled continuations: 2704/2704 match CPython
 ok - three-byte: exhaustive E0-EF x 80-BF x 80-BF: 65536/65536 match CPython
 ok - three-byte: boundary continuations: 128/128 match CPython
@@ -157,11 +156,11 @@ ok - known hard cases: 26/26 match CPython
 ok - fuzz: random bytes: 8000/8000 match CPython
 ok - fuzz: random bytes biased to lead/continuation bytes: 8000/8000 match CPython
 ok - every group the generator produced is one this test names (nothing left over)
-ok - the per-group counts account for every sequence: 88954 of 88954
-# 88954 cases, 88954 agree, 0 differ
-ok - the structured cases are the bytes this test pins (72954 of 72954, sha256 00ace420b15e7470)
+ok - the per-group counts account for every sequence: 150906 of 150906
+# 150906 cases, 150906 agree, 0 differ
+ok - the structured cases are the bytes this test pins (134906 of 134906, sha256 a505ede107dffc36)
 ok - ./t/utf8_dump (decode) wrote nothing to stderr
-ok - 88954/88954 sequences decode identically to CPython
+ok - 150906/150906 sequences decode identically to CPython
 ok - encode 1 byte: 128/128 match CPython
 ok - encode 2 bytes: 1920/1920 match CPython
 ok - encode 3 bytes: 61440/61440 match CPython
@@ -219,15 +218,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-210 passed, 0 failed
+209 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 210 assertions under
+Also `make test-asan` (the same 209 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 210 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 209 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `186 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `185 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -334,15 +333,15 @@ The brief for this project asked for 4096 pairs, assuming 16 states.  That publi
 as "DCS_*" and "SOS/PM/APC", which can be miscounted as more.  3584 is the real
 number and it is 100%.
 
-2. CPython's UTF-8 codec.  `t/utf8_diff.py` generates 88,954 byte
-sequences, every single byte, every two-byte sequence with a sampled or
-exhaustive second byte, the exhaustive 3-byte space `E0-EF x 80-BF x 80-BF`,
+2. CPython's UTF-8 codec.  `t/utf8_diff.py` generates 150,906 byte
+sequences, every single byte, all 65,536 two-byte sequences, the exhaustive
+3-byte space `E0-EF x 80-BF x 80-BF`,
 four-byte boundary cases, the Unicode TR#36 examples, overlongs, surrogates,
 CESU-8, values above U+10FFFF, truncations, and 16,000 fuzz cases, and compares
 our codepoints against `bytes.decode('utf-8', errors='replace')`.  Agreement is
-88954/88954.  Each of the ten groups is named and sized in the test, the way
-the encode classes are, and the ten sizes sum to 88954 under an assertion of
-their own; see "The same file, one direction pinned and the other not".
+150906/150906.  Each of the nine groups is named and sized in the test, the
+way the encode classes are, and the nine sizes sum to 150906 under an
+assertion of their own; see "The same file, one direction pinned and the other not".
 
 Our invalid-sequence policy, stated plainly: **one U+FFFD per maximal subpart**,
 the Unicode "Best Practices for Using U+FFFD" rule.  `E0 80 80` is three U+FFFD
@@ -530,7 +529,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-210/0/0 with tmux reachable, and `186 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+209/0/0 with tmux reachable, and `185 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -554,7 +553,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=210`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=209`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 8 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read, 3 for one with no
 tmux) and subtracts the ones whose SKIP line actually appeared.  A
@@ -564,7 +563,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 186, and 210 - 24 is how that is accepted.  And an oracle that stops
+reports 185, and 209 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -921,7 +920,7 @@ grown from 8000 to 8002 so that the sum does not move:
 ```
 ok - known hard cases: 24/24 match CPython
 ok - fuzz: random bytes: 8002/8002 match CPython
-ok - the generator produced its 88954 sequences (produced 88954)
+ok - the generator produced its 150906 sequences (produced 150906)
 165 passed, 0 failed
 ```
 
@@ -933,7 +932,7 @@ and had not travelled forty lines.
 
 The ten groups are now a literal table of name and count, iterated in place of
 the generator's own keys, and two further lines say that no group arrived which
-the table does not name and that the ten counts sum to 88954.  On the plant
+the table does not name and that the nine counts sum to 150906.  On the plant
 above: `known hard cases: 24/26`, `fuzz: random bytes: 8002/8000`.  Renaming a
 group as well turns the first into `0/26` and names the leftover.
 
@@ -941,8 +940,9 @@ A count still says how many and not which.  `CONT_SAMPLE` is the thirteen
 second bytes the two sampled groups are built from, and it spans ASCII, both
 ends of the continuation range and three lead bytes, which is what makes those
 groups worth running at all.  Replaced with thirteen consecutive continuation
-bytes, so that the counts cannot move: 4368 of the 88954 sequences changed and
-the suite reported 167 passed, 0 failed.  The 72954 structured cases are
+bytes, so that the counts cannot move: 4368 of the then 88954 sequences
+changed and the suite reported 167 passed, 0 failed.  The 134906 structured
+cases are
 therefore hashed as well as counted, which is `derx`'s answer to a seeded check
 that passed with the seed unwired: compare the generated material, not the
 report about it.  The plant gives `sha256 343c04f34b137149` against the pinned
@@ -1071,6 +1071,39 @@ With the bound deleted: `make test` gives 202 passed, 5 failed, naming "518
 bytes, truncated=0" against the 512 it expects, and `make test-asan` halts
 inside the corpus oracle on the UBSan report.
 
+### A sample the same size as the thing it samples
+
+The 16,000 fuzz cases in oracle 3 come from the host's RNG and sit outside the
+structured digest on purpose, so the question to ask of them is what they are a
+sample of.  They are random byte strings of length 1 to 8, and what they mostly
+reach is the two- and three-byte spaces.
+
+The three-byte space already had an exhaustive group, `E0-EF x 80-BF x 80-BF`,
+65,536 cases.  The two-byte space had two sampled ones: every lead byte crossed
+with thirteen second bytes, plus every valid `C2-DF x 80-BF` pair.  Between
+them, 5,098 distinct pairs of the 65,536 there are, 7.8%, and the thirteen
+values in `CONT_SAMPLE` decided which.  The whole space is the same size as
+the exhaustive three-byte group already there and takes the same two seconds,
+so the sample had nothing to recommend it.
+
+It is swept whole now, and the two sampled groups are gone.  `CONT_SAMPLE`
+still feeds the three-byte sampled group; it no longer decides anything about
+two-byte sequences.
+
+The result is negative and is reported as such.  Widening the sweep from 5,098
+pairs to 65,536 found no disagreement with CPython.  Six plants in
+`vtutf8_push()`, each run against both corpora, were caught by both: the
+`C2-DF` lead range narrowed, the surrogate guard dropped, the overlong
+three-byte guard dropped, the re-push suppressed for a high byte, and each of
+the two continuation bounds dropped on its own.  So the sample was adequate for
+every mutation tried, and what the sweep buys is that no sample is deciding at
+that level any more, not a defect found.
+
+What remains sampled: the three-byte group's thirteen continuations, the
+four-byte group's boundary continuations, and the fuzz. The four-byte space is
+4,294,967,296 sequences and is the one place here where exhaustive is not
+cheap.
+
 ### 65536 is 5.9% of the table
 
 Oracle 2 walked `U+0000..U+FFFF` and reported a rate out of 65,536, and the
@@ -1115,20 +1148,21 @@ agree >= 65536 - 328         229 codepoints of slack, hid 59 wrong widths.
                              Now a classification with an empty class.
 53 corpus cases              met by 53 copies of one case.  Now 15 constructs
                              required by name.
-88954 generated sequences    met by a reshaped sample.  Now a sha256 as well.
+150906 generated sequences   met by a reshaped sample.  Now a sha256 as well,
+                             and the two-byte space is swept whole.
 sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
                              too, because the README quotes it twice.
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=210                   a count of ok lines.  Left, and see below.
+EXPECT=209                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 210 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 209 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
@@ -1146,9 +1180,9 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD and tmux both present  210 passed, 0 failed
-clone, the UCD present, no tmux       207 passed, 0 failed, 1 skipped
-clone, neither present                183 passed, 0 failed, 2 skipped
+clone, the UCD and tmux both present  209 passed, 0 failed
+clone, the UCD present, no tmux       206 passed, 0 failed, 1 skipped
+clone, neither present                182 passed, 0 failed, 2 skipped
                                       and a SKIP banner before the run
 ```
 
