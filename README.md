@@ -142,6 +142,7 @@ ok - every one of the 1114112 code points was compared, not just the 65536 in th
 ok - vtwidth agrees with wcwidth(3) on 65437/65536 BMP codepoints (99.8489%)
 ok - and on 1096278/1114112 over the whole of Unicode (98.3993%)
 ok - 99 disagreements reported as 24 ranges
+ok - no code point is non-printable to us while glibc claims a width for it (0)
 ok - every disagreement is version skew or one of the 2 named departure ranges (0 unexplained)
 ok - the departure U+3248..U+324F (vtparse=1 glibc=2) absorbs exactly its 8 code points (8)
 ok - the departure U+13430..U+1343F (vtparse=0 glibc=1) absorbs exactly its 16 code points (16)
@@ -220,15 +221,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-211 passed, 0 failed
+212 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 211 assertions under
+Also `make test-asan` (the same 212 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 211 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 212 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `187 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `188 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -531,7 +532,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-211/0/0 with tmux reachable, and `187 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+212/0/0 with tmux reachable, and `188 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -555,8 +556,8 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=211`, with the cost of
-each skip beside it (24 for `GraphemeBreakTest.txt`, 8 for a machine with no
+So `t/run.sh` carries the count as a literal, `EXPECT=212`, with the cost of
+each skip beside it (24 for `GraphemeBreakTest.txt`, 9 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read, 3 for one with no
 tmux) and subtracts the ones whose SKIP line actually appeared.  A
 run whose total does not come out exits 2, like the harness self-test and
@@ -565,7 +566,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 187, and 211 - 24 is how that is accepted.  And an oracle that stops
+reports 188, and 212 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -1167,6 +1168,32 @@ four-byte group's boundary continuations, and the fuzz. The four-byte space is
 4,294,967,296 sequences and is the one place here where exhaustive is not
 cheap.
 
+### A class that excused the wrong side
+
+The agreement floor is loose on purpose and the classification is what has
+teeth in it: every disagreement must be version skew, a named glibc departure,
+or nothing.  The skew class was `mine < 0 || libc < 0`, which reads as
+reasonable.  One side has never heard of the code point, so there is no
+comparison to make.
+
+Except that the two sides are not alike.  glibc not knowing a code point is
+version skew and has no oracle here, because glibc cannot be asked about a
+character it does not know.  But `vtwidth()` reads a table generated from a
+pinned UCD snapshot, so OUR -1 against a width glibc claims is not skew, it is
+a range the generator dropped.  The class excused both.
+
+Measured over all 1,114,112 code points on this machine: 17,810 where glibc
+says -1 and we claim a width, and ZERO in the other direction.  The class was
+symmetric while the data was entirely one-directional, which is the whole of
+the hole.  With 33 code points planted to return -1 for a width glibc claims,
+the symmetric class absorbed all 33 as skew and the suite reported 0 failures,
+since the overall floor has 22,166 code points of room in it.
+
+Split by direction, the second half is a class required to be empty, which is
+the shape the departure check already uses: "no code point is non-printable to
+us while glibc claims a width for it (0)".  The same plant now gives 33 and
+names itself.
+
 ### 65536 is 5.9% of the table
 
 Oracle 2 walked `U+0000..U+FFFF` and reported a rate out of 65,536, and the
@@ -1199,15 +1226,36 @@ found out what that costs.
 
 ### Every threshold in the suite, and what it can still miss
 
-Two of the floors here turned out to have a defect sitting in them (oracle 5's
-corpus size, oracle 2's agreement rate), so the rest were read rather than met
-a third time.  What each one is, and what defends it:
+Three of the floors here turned out to have a defect sitting in them (oracle
+5's corpus size, and oracle 2's agreement rate twice over: once for the slack
+itself and once for the class that was meant to close it).  The rest have been
+read rather than met a third time, and the five listed below as defended were
+each re-read: the per-rule grapheme floors sum to 2208 under an equality, the
+width classification requires two empty classes, the corpus requires its
+constructs by name, the decode corpus is hashed, and the struct size is pinned
+to the byte.  That last one earned itself the same afternoon: adding the
+sub-parameter mask took the struct from 672 to 680 and the equality was the
+only thing that said so.  What each one is, and what defends it:
 
 ```
 853 cases / 2208 boundaries  met by 14 cases repeated.  Now a floor per rule.
 agree >= 65536 - 328         229 codepoints of slack, hid 59 wrong widths.
                              Now a classification, and over 17 times the
                              range: 65536 was 5.9% of the table.
+agree >= 1114112 - 40000     22,166 codepoints of slack, the widest in this
+                             suite.  Defended by the classification, which
+                             had to be split by direction first: the skew
+                             class excused our own -1 as well as glibc's and
+                             absorbed 33 dropped widths.
+compared == 1114112          an equality, not a floor.  The range is a fact
+                             about Unicode.
+each departure's span        an equality per entry, so a range written one
+                             too wide cannot swallow a defect beside it.
+128 / 2 / 1 cells per mode   equalities, one per mode flag, and p.utf8 had
+                             none until the comparison also looked at the
+                             codepoint each callback carried.
+17 named constructs          counted in the parser's output now, not in the
+                             expectations, and checked for a repeated name.
                              Now a classification with an empty class.
 61 corpus cases              met by 53 copies of one case.  Now 17 constructs
                              required by name, counted in the parser's
@@ -1219,14 +1267,14 @@ sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=211                   a count of ok lines.  Left, and see below.
+EXPECT=212                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 211 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 212 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
@@ -1246,9 +1294,9 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD and tmux both present  211 passed, 0 failed
-clone, the UCD present, no tmux       208 passed, 0 failed, 1 skipped
-clone, neither present                184 passed, 0 failed, 2 skipped
+clone, the UCD and tmux both present  212 passed, 0 failed
+clone, the UCD present, no tmux       209 passed, 0 failed, 1 skipped
+clone, neither present                185 passed, 0 failed, 2 skipped
                                       and a SKIP banner before the run
 ```
 

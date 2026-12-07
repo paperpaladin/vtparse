@@ -60,6 +60,7 @@ int main(void)
 	long agree = 0, differ = 0, compared = 0;
 	long bmp_agree = 0, bmp_differ = 0;
 	int groups = 0, skew = 0, named = 0, unexplained = 0, said = 0, i;
+	int ours_blank = 0;
 	int cp;
 	FILE *f;
 	const char *loc = setlocale(LC_ALL, "en_US.UTF-8");
@@ -113,7 +114,23 @@ int main(void)
 			int mine = vtwidth((uint32_t)cp);
 			int libc = wcwidth((wchar_t)cp);
 
-			if (mine < 0 || libc < 0)
+			/* One-directional on purpose.  Over all 1,114,112
+			 * code points this machine has 17,810 in the first
+			 * class and ZERO in the second, which is what makes
+			 * the split worth having: glibc not knowing a code
+			 * point is version skew and has no oracle here, but
+			 * OUR table is generated from a pinned UCD, so our
+			 * own -1 against a width glibc claims is not skew,
+			 * it is a range we dropped.  Taken together as
+			 * `mine < 0 || libc < 0` the class absorbed it: 33
+			 * code points made to return -1 were all counted as
+			 * skew and the agreement floor has 22,166 of room,
+			 * so nothing fired. */
+			if (libc < 0 && mine >= 0)
+				skew++;
+			else if (mine < 0 && libc >= 0)
+				ours_blank++;
+			else if (mine < 0 && libc < 0)
 				skew++;
 			else if (is_departure((uint32_t)cp, mine, libc))
 				named++;
@@ -195,8 +212,12 @@ int main(void)
 	 * class is version-independent in the direction that moves: a newer
 	 * glibc knows more code points, which turns skew into agreement and
 	 * never into an unexplained disagreement. */
-	printf("# %d skew (one side has never heard of it), %d named glibc"
-	       " departures, %d unexplained\n", skew, named, unexplained);
+	printf("# %d skew (glibc has never heard of it), %d where we say"
+	       " non-printable and glibc claims a width, %d named glibc"
+	       " departures, %d unexplained\n", skew, ours_blank, named,
+	       unexplained);
+	OK(ours_blank == 0, "no code point is non-printable to us while glibc"
+	   " claims a width for it (%d)", ours_blank);
 	OK(unexplained == 0, "every disagreement is version skew or one of the"
 	   " %d named departure ranges (%d unexplained)", NDEPARTS,
 	   unexplained);

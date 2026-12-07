@@ -322,6 +322,27 @@ sanitizer can check and a reviewer cannot.
 
 ### Milestone 2: the harness checked against itself
 
+- [x] split oracle 2's skew class by direction
+      - why: the README lists five thresholds as defended and this is the one
+        of the five whose defence had a hole left in it.  The classification
+        is what has teeth, since the agreement floor is loose on purpose, and
+        the skew class was `mine < 0 || libc < 0`.  The two sides are not
+        alike: glibc not knowing a code point has no oracle here, but
+        `vtwidth()` reads a table generated from a pinned UCD, so OUR -1
+        against a width glibc claims is a range the generator dropped.  The
+        class excused both.
+      - measured over all 1,114,112 code points: 17,810 where glibc says -1
+        and we claim a width, ZERO the other way.  Symmetric class, entirely
+        one-directional data.  33 code points planted to return -1 were all
+        absorbed as skew and the suite reported 0 failures, because the
+        overall floor has 22,166 code points of room.
+      - done: split, with the second half a class required to be empty.  The
+        same plant now gives 33 and names itself.
+      - and the other four re-read rather than met again: the per-rule
+        grapheme floors sum to 2208 under an equality, the corpus requires
+        its constructs by name, the decode corpus is hashed, and the struct
+        size is pinned to the byte.  That last earned itself this session,
+        catching the sub-parameter mask taking the struct from 672 to 680.
 - [x] count the required constructs in the parser's output, not in the
       expectations
       - why: `needed_constructs()` searched each case's `want` string for the
