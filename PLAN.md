@@ -31,10 +31,13 @@ rejects input, and its state transitions match the table published at
 <https://vt100.net/emu/dec_ansi_parser> for every (state, byte) pair: all
 14 x 256 = 3584 of them.
 
-One opt-in flag departs from it, `p.osc_bel`, and the departure is bounded
-rather than described: the table test drives all 3584 cells with the flag
-clear and set and requires exactly one cell to behave differently.  Off by
-default, so the invariant above is what a consumer gets unless it asks.
+Three mode flags depart from it, and each departure is bounded rather than
+described: the table test drives all 3584 cells with the flag clear and set
+and requires an exact number of cells to behave differently.  `p.osc_bel` may
+move one, `p.csi_subparams` two, and `p.utf8` 128, the last of those being all
+of GROUND from 0x80 up.  Two are off by default, so the invariant above is
+what a consumer gets unless it asks; `p.utf8` is chosen at `vtparse_init()`
+and is the one mode every assertion in the table test used to run without.
 
 Everything else follows from that invariant.  No allocation means every buffer
 is fixed and inline, which means `VTPARSE_MAX_PARAMS` (16), `VTPARSE_PARAM_MAX`

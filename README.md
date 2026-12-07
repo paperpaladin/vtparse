@@ -933,7 +933,7 @@ interesting, had gone and nothing could say so.  That is `zstdf`'s
 required-list defect in a neighbouring function: the fix existed in the file
 and had not travelled forty lines.
 
-The ten groups are now a literal table of name and count, iterated in place of
+The groups are now a literal table of name and count, iterated in place of
 the generator's own keys, and two further lines say that no group arrived which
 the table does not name and that the nine counts sum to 150906.  On the plant
 above: `known hard cases: 24/26`, `fuzz: random bytes: 8002/8000`.  Renaming a
