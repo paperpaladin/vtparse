@@ -224,6 +224,16 @@ ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 212 passed, 0 failed
 ```
 
+That run had tmux on the path. tmux is not a dependency and is not
+installed here by default, so an ordinary run on this machine is
+
+209 passed, 0 failed, 1 skipped (an oracle corpus is missing)
+
+and so is a fresh clone's. The three assertions in between are oracle 7,
+which needs a real terminal; `t/tmux_sgr.sh` says how to fetch one without
+root. Both figures are correct, and which one a run prints is a fact about
+the machine rather than about this repository.
+
 Also `make test-asan` (the same 212 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
