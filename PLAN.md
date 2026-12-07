@@ -322,6 +322,24 @@ sanitizer can check and a reviewer cannot.
 
 ### Milestone 2: the harness checked against itself
 
+- [x] count the required constructs in the parser's output, not in the
+      expectations
+      - why: `needed_constructs()` searched each case's `want` string for the
+        token, and `want` is text in `t/corpus_test.c`.  So "the corpus
+        reaches UNHOOK in 3 cases" was a statement about what had been written
+        down rather than about what the parser did, which is the list of
+        constructs the corpus must reach being checked against the file that
+        lists them.  The per-case comparison does catch a parser that stops
+        emitting UNHOOK, so the suite went red anyway, but the one line whose
+        job is to say which constructs RAN went on saying 3 of 3.
+      - measured, with the suite's own `unhook emits nothing` mutant:
+        expectation-level gives "reaches UNHOOK ... or more (3)" and passes,
+        output-level gives "reached UNHOOK ... or more (0)" and fails.
+      - done: counted from the rendered output, filled in by the main loop as
+        each case runs.  Plus a guard against a repeated name or token, which
+        is jrnl's defect: a repeated entry is satisfied twice and the list
+        reads as larger than it is while nothing disagrees.  Watched red by
+        renaming one entry to match another.
 - [x] a cell census for p.utf8, the third mode flag
       - why: `p.osc_bel` has had one from the day it landed and
         `p.csi_subparams` got one when it landed, and `p.utf8` is the oldest

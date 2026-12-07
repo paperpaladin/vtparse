@@ -102,9 +102,10 @@ ok - 8-bit mode treats UTF-8 bytes as two GR graphics
 ok - the CLI golden input, expected by hand
 ok - the corpus holds its 61 cases (found 61)
 ok - vtparse_push_byte matches vtparse_push on all 61 cases
-ok - the corpus reaches PRINT in its 16 cases or more (16)
+ok - the parser reached PRINT in 16 of the corpus's cases or more (16)
 # ... one line per required construct ...
-ok - the corpus reaches an OSC left open at end of input in its 1 cases or more (1)
+ok - the parser reached an OSC left open at end of input in 1 of the corpus's cases or more (1)
+ok - the 17 required constructs are 17 distinct tokens and names (0 repeated)
 ok - a 1110-byte OSC payload stops at the 512-byte buffer and says it was truncated (512 bytes, truncated=1)
 ok - and what it kept is the first 512 bytes, NUL-terminated
 ok - every one of the 1110 payload bytes still reached the callback (1110)
@@ -219,15 +220,15 @@ ok - oracle 1 kills the mutant [the 9999 parameter clamp is ten times too high]
 ok - oracle 5 kills the mutant [vtwidth_cluster swallows every boundary]
 ok - a child with the UCD hidden adds up: 7 passed + 1 skipped = 8 ok lines
 
-210 passed, 0 failed
+211 passed, 0 failed
 ```
 
-Also `make test-asan` (the same 210 assertions under
+Also `make test-asan` (the same 211 assertions under
 `-fsanitize=address,undefined`) and `make test-valgrind`.
 
-24 of those 210 need `GraphemeBreakTest.txt`, which is not in this repository:
+24 of those 211 need `GraphemeBreakTest.txt`, which is not in this repository:
 on this machine the UCD is a flatpak host mount.  Without it `t/run.sh` prints
-a SKIP banner and the run reports `186 passed, 0 failed, 1 skipped`.  The
+a SKIP banner and the run reports `187 passed, 0 failed, 1 skipped`.  The
 fall is exactly the 24, because the line that replaces them is counted as a
 skip and not as a pass.  It is a banner and not a silent subtraction on
 purpose: a conformance score whose denominator can shrink without saying so
@@ -530,7 +531,7 @@ pass, though, it made the headline figure describe less than it said: with
 the UCD missing, 15 assertions went away and the total fell by 14.
 
 Skips are now subtracted from the pass count and printed on their own:
-210/0/0 with tmux reachable, and `186 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
+211/0/0 with tmux reachable, and `187 passed, 0 failed, 1 skipped` with `VTPARSE_UCD`
 pointed at an empty directory, which is a fall of exactly 24.  The number in
 front of the word "passed" is now only ever checks that ran.
 
@@ -554,7 +555,7 @@ is a `grep -c` over its own log.  A number produced that way cannot say that
 anything is missing: it counts what arrived.  `say()` dropping four lines
 printed "131 passed, 0 failed" and exited 0 for exactly that reason.
 
-So `t/run.sh` carries the count as a literal, `EXPECT=210`, with the cost of
+So `t/run.sh` carries the count as a literal, `EXPECT=211`, with the cost of
 each skip beside it (24 for `GraphemeBreakTest.txt`, 8 for a machine with no
 UTF-8 locale, 2 for one with no terminfo entry to read, 3 for one with no
 tmux) and subtracts the ones whose SKIP line actually appeared.  A
@@ -564,7 +565,7 @@ unlike a red suite, which exits 1.
 Two things fall out of it.  The "24 of the suite's assertions are absent" in
 the SKIP banner is now arithmetic that has to come out, rather than a
 sentence beside a number nobody checks: the run with `VTPARSE_UCD` empty
-reports 186, and 210 - 24 is how that is accepted.  And an oracle that stops
+reports 187, and 211 - 24 is how that is accepted.  And an oracle that stops
 running is loud instead of invisible.  Measured, with the line that runs the
 corpus oracle deleted: "83 passed, 0 failed" and exit 2, naming both
 numbers.
@@ -1012,7 +1013,7 @@ A corpus with no `HOOK`, no `UNHOOK` and no DCS left pending, scoring full
 marks.  This is the same shape as the per-rule floors in oracle 5, one oracle
 along.
 
-Fifteen constructs are now listed in `t/corpus_test.c` by name, each with the
+Seventeen constructs are now listed in `t/corpus_test.c` by name, each with the
 token it appears as in that file's notation and the number of cases that reach
 it as a floor.  The floors are measured counts, so adding a case never breaks
 one and deleting a case that carried a construct does.  The list is written
@@ -1021,6 +1022,34 @@ thing it is meant to require requires whatever that thing happens to hold,
 which is `zstdf`'s 45 tautological requirements.  On the plant above, four go
 red and name themselves: `ESC_DISPATCH` at 6 of 8, `HOOK` at 1 of 4, `UNHOOK`
 at 1 of 3, and a DCS left pending at 0 of 1.
+
+And the counting was at the wrong level for as long as it existed.  It searched
+each case's `want` string for the token, and `want` is text in
+`t/corpus_test.c`.  So "the corpus reaches UNHOOK in 3 cases" was a statement
+about what had been written down, not about what the parser did: the list of
+constructs the corpus is required to reach was being checked against the file
+that lists them.  The per-case comparison does catch a parser that stops
+emitting UNHOOK, so the suite went red anyway, but the census line that exists
+to say which constructs ran went on saying "3 of 3".
+
+Measured, with the suite's own `unhook emits nothing` mutant applied:
+
+```
+expectation-level  ok     - the corpus reaches UNHOOK with its PUT count in its 3 cases or more (3)
+output-level       not ok - the parser reached UNHOOK with its PUT count in 3 of the corpus's cases or more (0)
+```
+
+It counts the rendered output now, filled in by the main loop as each case
+runs, so the list describes a run rather than a file.  The one-line summary of
+the shape: a multiset has no parents in it, and a list of expectations has no
+parser in it.
+
+The list also grew a guard against a name or a token appearing twice, because
+a repeated entry is satisfied twice and the list then reads as larger than it
+is while nothing disagrees.  That is `jrnl`'s defect, where a construct in the
+wrong one of two lists was counted twice and only a count that stopped
+matching its own denominator found it.  Watched red by renaming one entry to
+match another: "17 distinct tokens and names (1 repeated)".
 
 ### The one write bound nothing drove
 
@@ -1180,8 +1209,9 @@ agree >= 65536 - 328         229 codepoints of slack, hid 59 wrong widths.
                              Now a classification, and over 17 times the
                              range: 65536 was 5.9% of the table.
                              Now a classification with an empty class.
-53 corpus cases              met by 53 copies of one case.  Now 15 constructs
-                             required by name.
+61 corpus cases              met by 53 copies of one case.  Now 17 constructs
+                             required by name, counted in the parser's
+                             output rather than in the expectations.
 150906 generated sequences   met by a reshaped sample.  Now a sha256 as well,
                              and the two-byte space is swept whole.
 sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
@@ -1189,24 +1219,26 @@ sizeof(vtparse) < 2048       1368 bytes of room.  Now the 680 is written down
 21 golden lines              a count, and the content is pinned by the diff
                              beside it against t/cli.expected, so the count
                              only has the two-empty-files case to catch.  Left.
-EXPECT=210                   a count of ok lines.  Left, and see below.
+EXPECT=211                   a count of ok lines.  Left, and see below.
 ```
 
 `EXPECT` is the one that cannot be fixed by writing down a different number,
 because what it is counting is checks and not results.  It catches a check
 that goes missing, which is what it was added for and what was measured when
 it went in.  It cannot catch a check being replaced: one width spot rewritten
-as `OK(1, "width U+65E5 CJK == 2")` reports 210 passed, 0 failed.
+as `OK(1, "width U+65E5 CJK == 2")` reports 211 passed, 0 failed.
 
 What defends against that is not in `t/run.sh` at all.  It is that each oracle
 now pins what it covers rather than how much: 3584 cells by action with the
-census summing to 3584, 15 named constructs in the corpus, ten named groups
-plus a digest in the decode sweep, fifteen rules with a floor each in the
-conformance test, and three classes of width disagreement with one of them
-required empty.  A check replaced inside one of those lists stops the list
-adding up.  A check replaced outside them, among the 53 hand-written corpus
-expectations or the nine width spot checks, is not caught by anything, and
-those are the oracle itself rather than a count over it.
+census summing to 3584 and a cell count for each of the three mode flags, 17
+named constructs counted in the parser's output, nine named groups plus a
+digest in the decode sweep, fifteen rules with a floor each in the conformance
+test, and three classes of width disagreement with one of them required empty
+and each named departure required to absorb exactly its own span.  A check
+replaced inside one of those lists stops the list adding up.  A check replaced
+outside them, among the 61 hand-written corpus expectations or the nine width
+spot checks, is not caught by anything, and those are the oracle itself rather
+than a count over it.
 
 ### What a fresh clone gets
 
@@ -1214,9 +1246,9 @@ Measured rather than reasoned about, because two of the five oracles are not
 in the repository.  `git clone` into an empty directory, then `make test`:
 
 ```
-clone, the UCD and tmux both present  210 passed, 0 failed
-clone, the UCD present, no tmux       207 passed, 0 failed, 1 skipped
-clone, neither present                183 passed, 0 failed, 2 skipped
+clone, the UCD and tmux both present  211 passed, 0 failed
+clone, the UCD present, no tmux       208 passed, 0 failed, 1 skipped
+clone, neither present                184 passed, 0 failed, 2 skipped
                                       and a SKIP banner before the run
 ```
 

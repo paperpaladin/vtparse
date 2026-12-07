@@ -269,7 +269,15 @@ static const struct tcase cases[] = {
  * never breaks one and deleting a case that carried a construct does.
  * Deliberately not derived from the cases[] table beside it: a required list
  * read off the thing it is meant to require requires whatever that thing
- * happens to hold. */
+ * happens to hold.
+ *
+ * And the counting was at the wrong level for as long as it existed.  It
+ * searched each case's `want` string, which is text in this file, so "the
+ * corpus reaches UNHOOK in 3 cases" was a statement about what had been
+ * written down and not about what the parser did.  The mutant that makes
+ * UNHOOK emit nothing left that line reading 3 of 3.  It counts the rendered
+ * output now, filled in by the main loop as each case runs, so the list
+ * describes a run.  With that mutant: 0 of 3, and the line names itself. */
 static const struct { const char *what, *tok; int floor; } needed[] = {
 	{"PRINT",				"p:",			16},
 	{"EXECUTE",				"x:",			 7},
@@ -291,20 +299,38 @@ static const struct { const char *what, *tok; int floor; } needed[] = {
 };
 #define NNEEDED ((int)(sizeof needed / sizeof needed[0]))
 
-static void needed_constructs(void)
+/* Cases whose RENDERED output held each construct.  Filled in by the main
+ * loop, which is the only place the parser has actually been run. */
+static int reached[NNEEDED];
+
+static void count_constructs(const char *rendered)
 {
-	const struct tcase *c;
 	int k;
 
-	for (k = 0; k < NNEEDED; k++) {
-		int n = 0;
+	for (k = 0; k < NNEEDED; k++)
+		if (strstr(rendered, needed[k].tok))
+			reached[k]++;
+}
 
-		for (c = cases; c->name; c++)
-			if (strstr(c->want, needed[k].tok))
-				n++;
-		OK(n >= needed[k].floor, "the corpus reaches %s in its %d cases"
-		   " or more (%d)", needed[k].what, needed[k].floor, n);
-	}
+static void needed_constructs(void)
+{
+	int k, j, dup = 0;
+
+	for (k = 0; k < NNEEDED; k++)
+		OK(reached[k] >= needed[k].floor, "the parser reached %s in %d"
+		   " of the corpus's cases or more (%d)", needed[k].what,
+		   needed[k].floor, reached[k]);
+	/* A name or a token listed twice is satisfied twice, and the list then
+	 * reads as larger than it is while nothing disagrees.  jrnl's required
+	 * constructs had exactly that and it took a count that stopped
+	 * matching its own denominator to find it. */
+	for (k = 0; k < NNEEDED; k++)
+		for (j = k + 1; j < NNEEDED; j++)
+			if (!strcmp(needed[k].tok, needed[j].tok) ||
+			    !strcmp(needed[k].what, needed[j].what))
+				dup++;
+	OK(dup == 0, "the %d required constructs are %d distinct tokens and"
+	   " names (%d repeated)", NNEEDED, NNEEDED, dup);
 }
 
 /* The one write bound in the library that untrusted input can reach, and the
@@ -450,6 +476,7 @@ int main(void)
 			printf("#   want: %s\n#   got:  %s\n", c->want,
 			       out + 1);
 		memcpy(whole, out, outlen + 1);
+		count_constructs(whole);
 		render(c, 1);
 		ncases++;
 		if (strcmp(whole, out) == 0)
